@@ -202,6 +202,8 @@ export const dailyReportApi = {
     apiFetch<import('@/types/api').DailyReportFilterOptions>(`${P}/daily-report/filter-options?date=${date}`),
   getJobStatus: () =>
     apiFetch<import('@/types/api').DailyAnalysisRunState>(`${P}/daily-report/job-status`),
+  getMode: () =>
+    apiFetch<import('@/types/api').DailyAnalysisModeInfo>(`${P}/daily-report/mode`),
   trigger: (body: { date?: string; force?: boolean }) =>
     apiFetch<{ ok: boolean; message: string }>(`${P}/daily-report/trigger`, {
       method: 'POST',

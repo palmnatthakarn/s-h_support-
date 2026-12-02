@@ -3,10 +3,12 @@ import { DailyReport } from '../../models/DailyReport';
 import { Conversation } from '../../models/Conversation';
 import { CustomerGroup } from '../../models/CustomerGroup';
 import { Employee } from '../../models/Employee';
-import { DailyAnalysisJob, getRunState } from '../../jobs/DailyAnalysisJob';
+import { DailyAnalysisJob, ExternalDailyAnalysisItem, getRunState } from '../../jobs/DailyAnalysisJob';
+import { configService } from '../../services/ConfigService';
 
 const router = Router();
 const job = new DailyAnalysisJob();
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // GET /api/v1/daily-report?date=YYYY-MM-DD
 // Returns DailyReport summary for the given date
@@ -97,6 +99,21 @@ router.get('/filter-options', async (req: Request, res: Response) => {
   });
 });
 
+// GET /api/v1/daily-report/mode
+// Returns current daily analysis mode & enabled flag (accessible with summaries permission)
+router.get('/mode', async (_req: Request, res: Response) => {
+  try {
+    const cfg = await configService.getConfig();
+    res.json({
+      mode: cfg.jobs?.dailyAnalysis?.mode ?? 'internal',
+      enabled: cfg.jobs?.dailyAnalysis?.enabled ?? true,
+    });
+  } catch (err) {
+    console.error('[DailyReportRoutes] GET /mode error:', err);
+    res.status(500).json({ error: 'Failed to load daily analysis mode' });
+  }
+});
+
 // GET /api/v1/daily-report/job-status
 // Returns current in-memory run state
 router.get('/job-status', (_req: Request, res: Response) => {
@@ -106,14 +123,96 @@ router.get('/job-status', (_req: Request, res: Response) => {
 // POST /api/v1/daily-report/trigger
 // Body: { date?: string; force?: boolean }
 router.post('/trigger', async (req: Request, res: Response) => {
-  const { date, force = false } = req.body as { date?: string; force?: boolean };
+  try {
+    const cfg = await configService.getConfig();
+    const mode = cfg.jobs?.dailyAnalysis?.mode ?? 'internal';
+    if (mode === 'external') {
+      res.status(409).json({ error: 'Daily analysis is configured for external agent mode' });
+      return;
+    }
 
-  // Fire and forget
-  job.runForDate(date, force).catch((err) =>
-    console.error('[DailyReportRoutes] runForDate error:', err)
-  );
+    const { date, force = false } = req.body as { date?: string; force?: boolean };
 
-  res.json({ ok: true, message: 'DailyAnalysisJob started', date: date ?? 'yesterday' });
+    // Fire and forget
+    job.runForDate(date, force).catch((err) =>
+      console.error('[DailyReportRoutes] runForDate error:', err)
+    );
+
+    res.json({ ok: true, message: 'DailyAnalysisJob started', date: date ?? 'yesterday' });
+  } catch (err) {
+    console.error('[DailyReportRoutes] POST /trigger error:', err);
+    res.status(500).json({ error: 'Failed to trigger daily analysis' });
+  }
+});
+
+// POST /api/v1/daily-report/submit
+// Body: { date: string; aiProvider?: string; aiModel?: string; results: Array<{ conversationId, category, summary }> }
+router.post('/submit', async (req: Request, res: Response) => {
+  const body = req.body as {
+    date?: unknown;
+    aiProvider?: unknown;
+    aiModel?: unknown;
+    results?: unknown;
+  };
+
+  if (typeof body.date !== 'string' || !DATE_RE.test(body.date)) {
+    res.status(400).json({ error: 'date must be YYYY-MM-DD' });
+    return;
+  }
+
+  if (body.aiProvider !== undefined && (typeof body.aiProvider !== 'string' || body.aiProvider.length > 100)) {
+    res.status(400).json({ error: 'aiProvider must be a string (max 100 chars)' });
+    return;
+  }
+
+  if (body.aiModel !== undefined && (typeof body.aiModel !== 'string' || body.aiModel.length > 120)) {
+    res.status(400).json({ error: 'aiModel must be a string (max 120 chars)' });
+    return;
+  }
+
+  if (!Array.isArray(body.results) || body.results.length > 2000) {
+    res.status(400).json({ error: 'results must be an array (max 2000 items)' });
+    return;
+  }
+
+  const parsedResults: ExternalDailyAnalysisItem[] = [];
+  for (let i = 0; i < body.results.length; i++) {
+    const raw = body.results[i];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      res.status(400).json({ error: `results[${i}] must be an object` });
+      return;
+    }
+    const item = raw as Record<string, unknown>;
+    if (
+      typeof item['conversationId'] !== 'string' ||
+      !item['conversationId'].trim() ||
+      typeof item['category'] !== 'string' ||
+      typeof item['summary'] !== 'string'
+    ) {
+      res.status(400).json({
+        error: `results[${i}] must include non-empty conversationId, category, and summary strings`,
+      });
+      return;
+    }
+    parsedResults.push({
+      conversationId: item['conversationId'].trim(),
+      category: item['category'],
+      summary: item['summary'],
+    });
+  }
+
+  try {
+    const out = await job.submitExternalResults({
+      date: body.date,
+      aiProvider: body.aiProvider,
+      aiModel: body.aiModel,
+      results: parsedResults,
+    });
+    res.json(out);
+  } catch (err) {
+    console.error('[DailyReportRoutes] POST /submit error:', err);
+    res.status(500).json({ error: 'Failed to submit daily report' });
+  }
 });
 
 export { router as dailyReportRoutes };

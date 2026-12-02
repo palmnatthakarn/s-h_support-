@@ -9,6 +9,28 @@ import { aiRouter } from '../services/ai';
 import { MasterCategoryHint } from '../services/ai/AiAdapter';
 import { ConversationInput } from './prompts/dailyAnalysis';
 
+export interface ExternalDailyAnalysisItem {
+  conversationId: string;
+  category: string;
+  summary: string;
+}
+
+export interface SubmitDailyReportInput {
+  date: string;
+  aiProvider?: string;
+  aiModel?: string;
+  results: ExternalDailyAnalysisItem[];
+}
+
+export interface SubmitDailyReportResult {
+  ok: true;
+  date: string;
+  updatedConversations: number;
+  totalConversations: number;
+  ignoredConversationIds: string[];
+  report: unknown;
+}
+
 // ---- Static run state (in-memory, for progress tracking) ----
 export interface DailyAnalysisRunState {
   date: string;
@@ -193,6 +215,205 @@ export class DailyAnalysisJob {
   /** Alias: runs for yesterday (used by cron) */
   async run(): Promise<void> {
     return this.runForDate(this.yesterday());
+  }
+
+  /**
+   * Accepts pre-analyzed category + summary items from an external agent,
+   * updates each Conversation, computes real totals from DB, and upserts DailyReport.
+   */
+  async submitExternalResults(input: SubmitDailyReportInput): Promise<SubmitDailyReportResult> {
+    const dateStart = new Date(`${input.date}T00:00:00.000+07:00`);
+    const dateEnd   = new Date(`${input.date}T23:59:59.999+07:00`);
+
+    const conversations = await Conversation.find({
+      date: { $gte: dateStart, $lte: dateEnd },
+    })
+      .populate<{ participantEmployeeIds: Array<{ _id: Types.ObjectId; name: string }> }>(
+        'participantEmployeeIds',
+        'name'
+      )
+      .lean();
+
+    const resultMap = new Map<string, ExternalDailyAnalysisItem>();
+    for (const item of input.results) {
+      resultMap.set(item.conversationId, item);
+    }
+
+    const matchedIds = new Set<string>();
+    const groupIds = new Set<string>();
+    const categoryCountMap = new Map<string, number>();
+
+    let updatedConversations = 0;
+    let totalMessages = 0;
+    let customerMessages = 0;
+    let employeeMessages = 0;
+
+    for (const conv of conversations) {
+      const convId = conv._id.toString();
+      groupIds.add(conv.customerGroupId.toString());
+
+      totalMessages += conv.messageCount ?? 0;
+      customerMessages += conv.customerMessageCount ?? 0;
+      employeeMessages += conv.employeeMessageCount ?? 0;
+
+      const submitted = resultMap.get(convId);
+      if (submitted) {
+        matchedIds.add(convId);
+        const cat = submitted.category.trim() || 'ปัญหาทั่วไป';
+        const summary = submitted.summary.trim();
+
+        const updateFields: Record<string, unknown> = {
+          issueCategory: cat,
+          issueSummary: summary,
+        };
+
+        if (!conv.transcript || conv.transcript.length === 0) {
+          const msgs = await Message.find({ conversationId: conv._id })
+            .sort({ timestamp: 1 })
+            .lean();
+          if (msgs.length > 0) {
+            updateFields['transcript'] = msgs.map((m) => ({
+              senderDisplayName: m.senderDisplayName,
+              senderType: m.senderType,
+              textContent: m.textContent,
+              messageType: m.messageType,
+              timestamp: m.timestamp,
+            }));
+          }
+        }
+
+        await Conversation.updateOne({ _id: conv._id }, { $set: updateFields });
+        categoryCountMap.set(cat, (categoryCountMap.get(cat) ?? 0) + 1);
+        updatedConversations++;
+      } else {
+        const existingCat = conv.issueCategory?.trim() || 'ปัญหาทั่วไป';
+        categoryCountMap.set(existingCat, (categoryCountMap.get(existingCat) ?? 0) + 1);
+      }
+    }
+
+    const ignoredConversationIds: string[] = [];
+    for (const item of input.results) {
+      if (!matchedIds.has(item.conversationId)) {
+        ignoredConversationIds.push(item.conversationId);
+      }
+    }
+
+    const employeeBreakdown = await this.computeEmployeeBreakdown(conversations);
+
+    const issueCategorySummary: IIssueCategorySummary[] = [];
+    for (const [category, count] of categoryCountMap) {
+      issueCategorySummary.push({ category, count });
+    }
+    issueCategorySummary.sort((a, b) => b.count - a.count);
+
+    const groupCount = groupIds.size;
+    const aiProvider = input.aiProvider?.trim() || 'external-agent';
+    const aiModel = input.aiModel?.trim() || undefined;
+
+    const setFields: Record<string, unknown> = {
+      date: dateStart,
+      status: 'complete',
+      groupCount,
+      jobCount: conversations.length,
+      totalMessages,
+      customerMessages,
+      employeeMessages,
+      employeeBreakdown,
+      issueCategorySummary,
+      totalGroups: groupCount,
+      processedGroups: groupCount,
+      aiProvider,
+      generatedAt: new Date(),
+    };
+    if (aiModel) {
+      setFields['aiModel'] = aiModel;
+    }
+
+    const updateDoc: Record<string, unknown> = { $set: setFields };
+    if (!aiModel) {
+      updateDoc['$unset'] = { aiModel: '' };
+    }
+
+    const report = await DailyReport.findOneAndUpdate(
+      { date: dateStart },
+      updateDoc,
+      { upsert: true, new: true }
+    ).lean();
+
+    return {
+      ok: true,
+      date: input.date,
+      updatedConversations,
+      totalConversations: conversations.length,
+      ignoredConversationIds,
+      report,
+    };
+  }
+
+  private async computeEmployeeBreakdown(
+    conversations: Array<{
+      _id: Types.ObjectId;
+      employeeMessageCount?: number;
+      participantEmployeeIds?: Array<{ _id: Types.ObjectId; name: string } | Types.ObjectId>;
+    }>
+  ): Promise<IEmployeeBreakdown[]> {
+    if (conversations.length === 0) return [];
+
+    const convIds = conversations.map((c) => c._id);
+    const aggRows = await Message.aggregate<{ _id: Types.ObjectId; messageCount: number }>([
+      {
+        $match: {
+          conversationId: { $in: convIds },
+          senderType: 'employee',
+          employeeId: { $ne: null },
+        },
+      },
+      { $group: { _id: '$employeeId', messageCount: { $sum: 1 } } },
+    ]);
+
+    if (aggRows.length > 0) {
+      const empIds = aggRows.map((r) => r._id);
+      const employees = await Employee.find({ _id: { $in: empIds } }, 'name').lean();
+      const empNameMap = new Map(employees.map((e) => [e._id.toString(), e.name]));
+
+      const breakdown: IEmployeeBreakdown[] = aggRows.map((row) => ({
+        employeeId: row._id,
+        employeeName: empNameMap.get(row._id.toString()) ?? row._id.toString(),
+        messageCount: row.messageCount,
+      }));
+      breakdown.sort((a, b) => b.messageCount - a.messageCount);
+      return breakdown;
+    }
+
+    // Fallback if Message rows were already cleaned up
+    const fallbackMap = new Map<string, { name: string; count: number }>();
+    for (const conv of conversations) {
+      for (const empRef of conv.participantEmployeeIds ?? []) {
+        const empId = typeof empRef === 'object' && '_id' in empRef
+          ? empRef._id.toString()
+          : String(empRef);
+        const empName = typeof empRef === 'object' && 'name' in empRef && empRef.name
+          ? empRef.name
+          : empId;
+        const existing = fallbackMap.get(empId);
+        if (existing) {
+          existing.count += conv.employeeMessageCount ?? 0;
+        } else {
+          fallbackMap.set(empId, { name: empName, count: conv.employeeMessageCount ?? 0 });
+        }
+      }
+    }
+
+    const breakdown: IEmployeeBreakdown[] = [];
+    for (const [empIdStr, { name, count }] of fallbackMap) {
+      breakdown.push({
+        employeeId: new Types.ObjectId(empIdStr),
+        employeeName: name,
+        messageCount: count,
+      });
+    }
+    breakdown.sort((a, b) => b.messageCount - a.messageCount);
+    return breakdown;
   }
 
   private yesterday(): string {

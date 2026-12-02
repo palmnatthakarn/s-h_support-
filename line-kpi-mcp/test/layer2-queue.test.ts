@@ -121,11 +121,15 @@ describe('Layer 1 -> Layer 2 queue hand-off and read-only mode', () => {
       const names = (await c.listTools()).tools.map((t) => t.name).sort();
       expect(names).toEqual([
         'evaluate_layer1_rule',
+        'get_conversation_messages',
+        'get_daily_analysis_mode',
+        'get_daily_report',
         'get_employee_activity_today',
         'get_group_messages',
         'list_conversations',
         'list_daily_jobs',
         'list_employees',
+        'list_issue_categories',
         'list_pending_groups',
       ]);
       const res = await c.callTool({ name: 'list_conversations', arguments: { date: '2026-11-19' } });

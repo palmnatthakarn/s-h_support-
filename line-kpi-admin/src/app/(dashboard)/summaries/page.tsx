@@ -8,6 +8,7 @@ import type {
   DailyReport,
   DailyReportFilterOptions,
   DailyAnalysisRunState,
+  DailyAnalysisMode,
   Conversation,
   Message,
 } from '@/types/api';
@@ -52,6 +53,7 @@ function SummariesContent() {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
   const [runState, setRunState] = useState<DailyAnalysisRunState | null>(null);
+  const [analysisMode, setAnalysisMode] = useState<DailyAnalysisMode>('internal');
   const [triggering, setTriggering] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -132,6 +134,10 @@ function SummariesContent() {
   }, [date, groupId, category, employeeId, sort]);
 
   useEffect(() => {
+    dailyReportApi.getMode().then((m) => {
+      setAnalysisMode(m.mode);
+    }).catch(() => {});
+
     dailyReportApi.getJobStatus().then((s) => {
       setRunState(s);
       if (s.status === 'running') startPolling();
@@ -187,16 +193,22 @@ function SummariesContent() {
             <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
             รีเฟรช
           </button>
-          <button
-            onClick={handleTrigger}
-            disabled={isRunning || triggering}
-            className="inline-flex items-center gap-1.5 bg-primary text-on-primary px-4 py-2 rounded-xl text-sm font-bold hover:bg-primary/90 transition-colors disabled:opacity-50"
-          >
-            {isRunning || triggering
-              ? <Loader2 className="size-4 animate-spin" />
-              : <Play className="size-4" />}
-            ประมวลผลใหม่
-          </button>
+          {analysisMode === 'external' ? (
+            <span className="inline-flex items-center gap-1.5 bg-primary/10 text-primary border border-primary/20 px-3 py-2 rounded-xl text-xs font-bold">
+              โหมด Agent ภายนอก
+            </span>
+          ) : (
+            <button
+              onClick={handleTrigger}
+              disabled={isRunning || triggering}
+              className="inline-flex items-center gap-1.5 bg-primary text-on-primary px-4 py-2 rounded-xl text-sm font-bold hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {isRunning || triggering
+                ? <Loader2 className="size-4 animate-spin" />
+                : <Play className="size-4" />}
+              ประมวลผลใหม่
+            </button>
+          )}
         </div>
       </div>
 
@@ -225,7 +237,9 @@ function SummariesContent() {
         <SummarySection report={report} />
       ) : report?.status === 'pending' ? (
         <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 text-sm text-amber-700 dark:text-amber-400">
-          กำลังรอประมวลผล — กด &quot;ประมวลผลใหม่&quot; เพื่อเริ่มต้น
+          {analysisMode === 'external'
+            ? 'กำลังรอผลสรุปจาก Agent ภายนอก'
+            : 'กำลังรอประมวลผล — กด "ประมวลผลใหม่" เพื่อเริ่มต้น'}
         </div>
       ) : !report ? (
         <div className="bg-surface-container rounded-2xl p-4 text-sm text-on-surface-variant">
@@ -318,6 +332,13 @@ function SummarySection({ report }: { report: DailyReport }) {
           </div>
         </div>
       </div>
+
+      {(report.aiProvider || report.aiModel) && (
+        <p className="text-[11px] text-on-surface-variant text-right">
+          สรุปโดย: {report.aiProvider ?? 'ai'}
+          {report.aiModel ? ` (${report.aiModel})` : ''}
+        </p>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import axios from 'axios';
 import { configService } from '../../services/ConfigService';
-import { IAiProviderGroup, IAiProviderInGroup, AiTaskName, IMediaStorageConfig } from '../../models/SystemConfig';
+import { IAiProviderGroup, IAiProviderInGroup, AiTaskName, DailyAnalysisMode, IMediaStorageConfig } from '../../models/SystemConfig';
 import { aiRouter } from '../../services/ai';
 import { KNOWN_PROVIDERS_MAP } from '../../services/ai/knownProviders';
 import { createMediaS3Client } from '../../services/MediaStorageClient';
@@ -62,7 +62,12 @@ function maskConfig(cfg: Awaited<ReturnType<typeof configService.getConfig>>) {
     maskedGroups[key] = maskGroup(group);
   }
   return {
-    jobs: cfg.jobs,
+    jobs: {
+      dailyAnalysis: {
+        enabled: cfg.jobs?.dailyAnalysis?.enabled ?? true,
+        mode: cfg.jobs?.dailyAnalysis?.mode ?? 'internal',
+      },
+    },
     ai: {
       providerGroups: maskedGroups,
       tasks: cfg.ai.tasks,
@@ -88,7 +93,7 @@ router.get('/', async (_req: Request, res: Response) => {
 router.put('/', async (req: Request, res: Response) => {
   const body = req.body as {
     jobs?: {
-      dailyAnalysis?: { enabled?: boolean };
+      dailyAnalysis?: { enabled?: boolean; mode?: DailyAnalysisMode };
     };
     ai?: {
       providerGroups?: Record<
@@ -139,6 +144,13 @@ router.put('/', async (req: Request, res: Response) => {
   // --- Jobs ---
   if (body.jobs?.dailyAnalysis?.enabled !== undefined) {
     patch['jobs.dailyAnalysis.enabled'] = body.jobs.dailyAnalysis.enabled;
+  }
+  if (body.jobs?.dailyAnalysis?.mode !== undefined) {
+    if (!['internal', 'external'].includes(body.jobs.dailyAnalysis.mode)) {
+      res.status(400).json({ error: 'Invalid jobs.dailyAnalysis.mode value' });
+      return;
+    }
+    patch['jobs.dailyAnalysis.mode'] = body.jobs.dailyAnalysis.mode;
   }
 
   // --- Provider Groups ---
