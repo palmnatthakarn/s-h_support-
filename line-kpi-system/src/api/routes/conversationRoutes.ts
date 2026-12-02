@@ -8,15 +8,18 @@ const MONITOR_NOTE = 'ยืนยันจากหน้า Monitor';
 
 const router = Router();
 
-// GET /api/v1/conversations?groupId=&date=YYYY-MM-DD&startDate=&endDate=&status=open|closed
+// GET /api/v1/conversations?groupId=&date=YYYY-MM-DD&startDate=&endDate=&status=open|closed&limit=1-2000 (default 200)
 router.get('/', async (req: Request, res: Response) => {
-  const { groupId, date, startDate, endDate, status } = req.query as {
+  const { groupId, date, startDate, endDate, status, limit: limitStr } = req.query as {
     groupId?: string;
     date?: string;
     startDate?: string;
     endDate?: string;
     status?: string;
+    limit?: string;
   };
+  const parsedLimit = Number.parseInt(limitStr ?? '', 10);
+  const limit = parsedLimit >= 1 ? Math.min(parsedLimit, 2000) : 200;
 
   const filter: Record<string, unknown> = {};
   if (groupId) filter.customerGroupId = groupId;
@@ -37,7 +40,7 @@ router.get('/', async (req: Request, res: Response) => {
     .populate('customerGroupId', 'name')
     .populate('participantEmployeeIds', 'name employeeCode')
     .sort({ lastMessageAt: -1 })
-    .limit(200)
+    .limit(limit)
     .lean();
 
   res.json(conversations);
