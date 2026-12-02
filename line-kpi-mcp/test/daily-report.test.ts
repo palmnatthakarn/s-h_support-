@@ -38,6 +38,19 @@ describe('MCP daily-report external analysis tools', () => {
         return send(200, { mode: 'external', enabled: true });
       }
 
+      if (req.method === 'GET' && u.pathname === '/api/v1/daily-report/pending') {
+        return send(200, {
+          count: 1,
+          items: [
+            {
+              date: '2026-12-01',
+              requestedAt: '2026-12-02T13:40:00.000Z',
+              generatedAt: null,
+            },
+          ],
+        });
+      }
+
       if (req.method === 'GET' && u.pathname === '/api/v1/daily-report') {
         const date = u.searchParams.get('date');
         return send(200, date === '2026-12-01'
@@ -120,6 +133,18 @@ describe('MCP daily-report external analysis tools', () => {
         enabled: true,
       });
 
+      const pendingRes = await c.callTool({ name: 'list_pending_daily_reports', arguments: {} });
+      expect(JSON.parse((pendingRes.content as Array<{ text: string }>)[0].text)).toEqual({
+        count: 1,
+        items: [
+          {
+            date: '2026-12-01',
+            requestedAt: '2026-12-02T13:40:00.000Z',
+            generatedAt: null,
+          },
+        ],
+      });
+
       const repRes = await c.callTool({ name: 'get_daily_report', arguments: { date: '2026-12-01' } });
       expect(JSON.parse((repRes.content as Array<{ text: string }>)[0].text)).toMatchObject({
         _id: 'rep_1',
@@ -188,6 +213,7 @@ describe('MCP daily-report external analysis tools', () => {
       const names = (await c.listTools()).tools.map((t) => t.name);
       expect(names).toContain('get_daily_analysis_mode');
       expect(names).toContain('get_daily_report');
+      expect(names).toContain('list_pending_daily_reports');
       expect(names).toContain('list_issue_categories');
       expect(names).toContain('get_conversation_messages');
       expect(names).not.toContain('submit_daily_report');

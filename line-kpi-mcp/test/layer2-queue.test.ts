@@ -130,6 +130,7 @@ describe('Layer 1 -> Layer 2 queue hand-off and read-only mode', () => {
         'list_daily_jobs',
         'list_employees',
         'list_issue_categories',
+        'list_pending_daily_reports',
         'list_pending_groups',
       ]);
       const res = await c.callTool({ name: 'list_conversations', arguments: { date: '2026-11-19' } });

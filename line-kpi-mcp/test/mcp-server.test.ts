@@ -190,6 +190,7 @@ describe('smllinecrm-mcp server and Layer-1 runner', () => {
         'list_daily_jobs',
         'list_employees',
         'list_issue_categories',
+        'list_pending_daily_reports',
         'list_pending_groups',
         'propose_auto_resolve',
         'release_triage_item',

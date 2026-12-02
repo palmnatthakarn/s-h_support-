@@ -55,6 +55,7 @@ function SummariesContent() {
   const [runState, setRunState] = useState<DailyAnalysisRunState | null>(null);
   const [analysisMode, setAnalysisMode] = useState<DailyAnalysisMode>('internal');
   const [triggering, setTriggering] = useState(false);
+  const [requesting, setRequesting] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Sync URL params → state whenever they change (e.g. browser back)
@@ -161,6 +162,18 @@ function SummariesContent() {
     }
   };
 
+  const handleRequestExternal = async () => {
+    setRequesting(true);
+    try {
+      await dailyReportApi.requestExternal(date);
+      await loadData(date, { groupId, category, employeeId, sort, page });
+    } catch {
+      // ignore
+    } finally {
+      setRequesting(false);
+    }
+  };
+
   const handleRefresh = () => {
     loadData(date, { groupId, category, employeeId, sort, page });
   };
@@ -194,9 +207,21 @@ function SummariesContent() {
             รีเฟรช
           </button>
           {analysisMode === 'external' ? (
-            <span className="inline-flex items-center gap-1.5 bg-primary/10 text-primary border border-primary/20 px-3 py-2 rounded-xl text-xs font-bold">
-              โหมด Agent ภายนอก
-            </span>
+            <>
+              <span className="inline-flex items-center gap-1.5 bg-primary/10 text-primary border border-primary/20 px-3 py-2 rounded-xl text-xs font-bold">
+                โหมด Agent ภายนอก
+              </span>
+              <button
+                onClick={handleRequestExternal}
+                disabled={requesting || report?.status === 'pending'}
+                className="inline-flex items-center gap-1.5 bg-primary text-on-primary px-4 py-2 rounded-xl text-sm font-bold hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                {requesting
+                  ? <Loader2 className="size-4 animate-spin" />
+                  : <Play className="size-4" />}
+                {report?.status === 'pending' ? 'รอ Agent สรุป...' : 'ขอสรุปใหม่'}
+              </button>
+            </>
           ) : (
             <button
               onClick={handleTrigger}
@@ -238,7 +263,7 @@ function SummariesContent() {
       ) : report?.status === 'pending' ? (
         <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 text-sm text-amber-700 dark:text-amber-400">
           {analysisMode === 'external'
-            ? 'กำลังรอผลสรุปจาก Agent ภายนอก'
+            ? 'กำลังรอผลสรุปจาก Agent ภายนอก (กดรีเฟรชเพื่อตรวจสอบอีกครั้ง)'
             : 'กำลังรอประมวลผล — กด "ประมวลผลใหม่" เพื่อเริ่มต้น'}
         </div>
       ) : !report ? (

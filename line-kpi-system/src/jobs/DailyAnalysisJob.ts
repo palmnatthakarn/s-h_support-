@@ -329,10 +329,11 @@ export class DailyAnalysisJob {
       setFields['aiModel'] = aiModel;
     }
 
-    const updateDoc: Record<string, unknown> = { $set: setFields };
+    const unsetFields: Record<string, string> = { requestedAt: '' };
     if (!aiModel) {
-      updateDoc['$unset'] = { aiModel: '' };
+      unsetFields['aiModel'] = '';
     }
+    const updateDoc: Record<string, unknown> = { $set: setFields, $unset: unsetFields };
 
     const report = await DailyReport.findOneAndUpdate(
       { date: dateStart },

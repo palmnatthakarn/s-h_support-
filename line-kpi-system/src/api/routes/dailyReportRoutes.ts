@@ -145,6 +145,72 @@ router.post('/trigger', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/v1/daily-report/request
+// Body: { date?: string } — queues a date as pending for external agent re-summary
+router.post('/request', async (req: Request, res: Response) => {
+  try {
+    const cfg = await configService.getConfig();
+    const mode = cfg.jobs?.dailyAnalysis?.mode ?? 'internal';
+    if (mode !== 'external') {
+      res.status(409).json({ error: 'Daily analysis is not in external agent mode' });
+      return;
+    }
+
+    const rawDate = (req.body as { date?: unknown })?.date;
+    let dateStr: string;
+    if (rawDate === undefined) {
+      dateStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+    } else if (typeof rawDate === 'string' && DATE_RE.test(rawDate)) {
+      dateStr = rawDate;
+    } else {
+      res.status(400).json({ error: 'date must be YYYY-MM-DD' });
+      return;
+    }
+
+    const dateStart = new Date(`${dateStr}T00:00:00.000+07:00`);
+    const requestedAt = new Date();
+    const doc = await DailyReport.findOneAndUpdate(
+      { date: dateStart },
+      { $set: { date: dateStart, status: 'pending', requestedAt } },
+      { upsert: true, new: true }
+    ).lean();
+
+    res.json({
+      ok: true,
+      date: dateStr,
+      status: 'pending' as const,
+      requestedAt: doc?.requestedAt ?? requestedAt,
+    });
+  } catch (err) {
+    console.error('[DailyReportRoutes] POST /request error:', err);
+    res.status(500).json({ error: 'Failed to request external daily summary' });
+  }
+});
+
+// GET /api/v1/daily-report/pending
+// Lists dates queued for external agent summary, oldest request first
+router.get('/pending', async (_req: Request, res: Response) => {
+  try {
+    const rows = await DailyReport.find({
+      status: 'pending',
+      requestedAt: { $ne: null },
+    })
+      .sort({ requestedAt: 1 })
+      .lean();
+
+    const items = rows.map((r) => ({
+      date: new Date(r.date).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }),
+      requestedAt: r.requestedAt,
+      generatedAt: r.generatedAt ?? null,
+    }));
+
+    res.json({ count: items.length, items });
+  } catch (err) {
+    console.error('[DailyReportRoutes] GET /pending error:', err);
+    res.status(500).json({ error: 'Failed to list pending daily reports' });
+  }
+});
+
 // POST /api/v1/daily-report/submit
 // Body: { date: string; aiProvider?: string; aiModel?: string; results: Array<{ conversationId, category, summary }> }
 router.post('/submit', async (req: Request, res: Response) => {
