@@ -207,6 +207,17 @@ export interface SubmitDailyReportResponse {
   report: Record<string, unknown> | null;
 }
 
+export interface PendingDailyReportItem {
+  date: string;
+  requestedAt: string;
+  generatedAt: string | null;
+}
+
+export interface PendingDailyReportsResponse {
+  count: number;
+  items: PendingDailyReportItem[];
+}
+
 export class SmllineCrmApiError extends Error {
   constructor(
     message: string,
@@ -375,5 +386,9 @@ export class SmllineCrmClient {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  }
+
+  async getPendingDailyReports(): Promise<PendingDailyReportsResponse> {
+    return this.request<PendingDailyReportsResponse>('/api/v1/daily-report/pending');
   }
 }

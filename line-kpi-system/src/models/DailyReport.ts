@@ -26,6 +26,7 @@ export interface IDailyReport extends Document {
   aiProvider?: string;
   aiModel?: string;
   generatedAt?: Date;
+  requestedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -63,6 +64,7 @@ const dailyReportSchema = new Schema<IDailyReport>(
     aiProvider: { type: String },
     aiModel: { type: String },
     generatedAt: { type: Date },
+    requestedAt: { type: Date },
   },
   { timestamps: true }
 );

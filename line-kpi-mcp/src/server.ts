@@ -238,6 +238,13 @@ export function createSmllineCrmMcpServer(
   );
 
   server.tool(
+    'list_pending_daily_reports',
+    'List dates queued via the admin UI ("ขอสรุปใหม่") for external daily summary processing, oldest request first.',
+    {},
+    async () => jsonText(await client.getPendingDailyReports())
+  );
+
+  server.tool(
     'list_issue_categories',
     'List master issue categories (name, description, keywords, isActive) for categorizing daily conversations.',
     {

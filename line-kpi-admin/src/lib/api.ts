@@ -209,6 +209,11 @@ export const dailyReportApi = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  requestExternal: (date: string) =>
+    apiFetch<{ ok: boolean; date: string; status: 'pending'; requestedAt: string }>(`${P}/daily-report/request`, {
+      method: 'POST',
+      body: JSON.stringify({ date }),
+    }),
 };
 
 // ---- System Config ----

@@ -177,6 +177,7 @@ export interface DailyReport {
   aiProvider?: string;
   aiModel?: string;
   generatedAt?: string;
+  requestedAt?: string;
 }
 
 export interface DailyReportJobsResult {
