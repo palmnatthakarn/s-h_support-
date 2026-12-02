@@ -221,9 +221,71 @@ export function createSmllineCrmMcpServer(
     }
   );
 
+  server.tool(
+    'get_daily_analysis_mode',
+    'Get current daily analysis configuration (mode: "internal" | "external" and enabled flag).',
+    {},
+    async () => jsonText(await client.getDailyAnalysisMode())
+  );
+
+  server.tool(
+    'get_daily_report',
+    'Get the DailyReport summary document for one day (YYYY-MM-DD, Asia/Bangkok; defaults to today). Returns null if none exists yet.',
+    {
+      date: dateArg.optional().describe('Day to inspect, YYYY-MM-DD; default today'),
+    },
+    async ({ date }) => jsonText(await client.getDailyReport(date))
+  );
+
+  server.tool(
+    'list_issue_categories',
+    'List master issue categories (name, description, keywords, isActive) for categorizing daily conversations.',
+    {
+      activeOnly: z.boolean().default(true).describe('Return only active categories when true'),
+    },
+    async ({ activeOnly }) => {
+      const all = await client.getIssueCategories();
+      const categories = activeOnly ? all.filter((c) => c.isActive) : all;
+      return jsonText({ count: categories.length, categories });
+    }
+  );
+
+  server.tool(
+    'get_conversation_messages',
+    'Fetch messages for a specific conversationId (oldest first) with image base64 data stripped.',
+    {
+      conversationId: z.string().min(1).describe('Conversation _id'),
+      limit: z.number().int().min(1).max(500).default(200).describe('Max newest messages to fetch (1-500)'),
+    },
+    async ({ conversationId, limit }) => {
+      const messages = await client.getConversationMessages(conversationId, limit);
+      return jsonText({ conversationId, count: messages.length, messages });
+    }
+  );
+
   if (readOnly) return server;
 
   // ── Write tools (hidden when readOnly) ────────────────────────────────────
+
+  server.tool(
+    'submit_daily_report',
+    'Submit external daily analysis results (category and 1-sentence Thai summary per conversationId) so SMLLineCRM updates Conversations and computes/stores the DailyReport summary.',
+    {
+      date: dateArg.describe('Target date in YYYY-MM-DD (Asia/Bangkok)'),
+      aiProvider: z.string().min(1).max(100).optional().describe('External agent/provider identifier'),
+      aiModel: z.string().min(1).max(120).optional().describe('Model identifier used for analysis'),
+      results: z
+        .array(
+          z.object({
+            conversationId: z.string().min(1),
+            category: z.string().min(1),
+            summary: z.string().min(1),
+          })
+        )
+        .max(2000),
+    },
+    async (args) => jsonText(await client.submitDailyReport(args))
+  );
 
   server.tool(
     'claim_triage_item',

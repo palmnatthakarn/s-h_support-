@@ -329,9 +329,16 @@ export interface MediaStorageConfig {
   minio: MediaMinioConfig;
 }
 
+export type DailyAnalysisMode = 'internal' | 'external';
+
+export interface DailyAnalysisModeInfo {
+  mode: DailyAnalysisMode;
+  enabled: boolean;
+}
+
 export interface SystemConfig {
   jobs: {
-    dailyAnalysis: { enabled: boolean };
+    dailyAnalysis: { enabled: boolean; mode?: DailyAnalysisMode };
   };
   ai: {
     providerGroups: Record<string, AiProviderGroup>;

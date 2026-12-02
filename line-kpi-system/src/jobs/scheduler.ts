@@ -11,8 +11,9 @@ export function startScheduler(): void {
   // 11 PM — AI daily analysis (categorize conversations)
   cron.schedule(config.cron.dailyAnalysis, async () => {
     const cfg = await configService.getConfig();
-    if (!cfg.jobs.dailyAnalysis.enabled) {
-      console.log('[Scheduler] DailyAnalysisJob disabled — skipping');
+    const mode = cfg.jobs?.dailyAnalysis?.mode ?? 'internal';
+    if (!cfg.jobs.dailyAnalysis.enabled || mode === 'external') {
+      console.log(`[Scheduler] DailyAnalysisJob skipped (enabled=${cfg.jobs.dailyAnalysis.enabled}, mode=${mode})`);
       return;
     }
     try {

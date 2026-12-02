@@ -181,14 +181,19 @@ describe('smllinecrm-mcp server and Layer-1 runner', () => {
         'claim_triage_item',
         'complete_triage_item',
         'evaluate_layer1_rule',
+        'get_conversation_messages',
+        'get_daily_analysis_mode',
+        'get_daily_report',
         'get_employee_activity_today',
         'get_group_messages',
         'list_conversations',
         'list_daily_jobs',
         'list_employees',
+        'list_issue_categories',
         'list_pending_groups',
         'propose_auto_resolve',
         'release_triage_item',
+        'submit_daily_report',
       ]);
 
       // 1. list_pending_groups filters out < 2 min pendingMs

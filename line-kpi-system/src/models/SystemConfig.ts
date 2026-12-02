@@ -51,6 +51,8 @@ export interface IAiProviderGroup {
 
 export type AiTaskName = 'issueAnalysis';
 
+export type DailyAnalysisMode = 'internal' | 'external';
+
 export type AutoResolveMode = 'review' | 'auto';
 
 export interface IAutoResolveConfig {
@@ -60,7 +62,7 @@ export interface IAutoResolveConfig {
 export interface ISystemConfig {
   _id: string;
   jobs: {
-    dailyAnalysis: { enabled: boolean };
+    dailyAnalysis: { enabled: boolean; mode?: DailyAnalysisMode };
   };
   ai: {
     // After toObject({ flattenMaps: true }) this becomes a plain Record
@@ -130,7 +132,10 @@ const systemConfigSchema = new Schema<ISystemConfig>(
   {
     _id: { type: String, default: 'singleton' },
     jobs: {
-      dailyAnalysis: { enabled: { type: Boolean, default: true } },
+      dailyAnalysis: {
+        enabled: { type: Boolean, default: true },
+        mode: { type: String, enum: ['internal', 'external'], default: 'internal' },
+      },
     },
     ai: {
       providerGroups: {

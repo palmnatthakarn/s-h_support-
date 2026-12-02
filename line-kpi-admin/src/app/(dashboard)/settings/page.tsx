@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { configApi } from '@/lib/api';
-import type { SystemConfig, AiTaskName, AiProviderGroup, AiProviderInGroup, AiModelOption, MediaStorageConfig } from '@/types/api';
+import type { SystemConfig, AiTaskName, AiProviderGroup, AiProviderInGroup, AiModelOption, MediaStorageConfig, DailyAnalysisMode } from '@/types/api';
 import { KNOWN_PROVIDERS, KNOWN_PROVIDERS_MAP } from '@/lib/knownProviders';
 import { cn } from '@/lib/utils';
 import {
@@ -742,13 +742,28 @@ function CronJobsSection({
   config: SystemConfig | null;
   onConfigUpdate: (cfg: SystemConfig) => void;
 }) {
+  const [savingMode, setSavingMode] = useState(false);
+
   const handleToggle = async (enabled: boolean) => {
     if (!config) return;
     const updated = await configApi.update({ jobs: { dailyAnalysis: { enabled } } }).catch(() => null);
     if (updated) onConfigUpdate(updated);
   };
 
+  const handleModeChange = async (mode: DailyAnalysisMode) => {
+    if (!config || savingMode) return;
+    setSavingMode(true);
+    try {
+      const updated = await configApi.update({ jobs: { dailyAnalysis: { mode } } }).catch(() => null);
+      if (updated) onConfigUpdate(updated);
+    } finally {
+      setSavingMode(false);
+    }
+  };
+
   if (!config) return null;
+
+  const mode = config.jobs.dailyAnalysis.mode ?? 'internal';
 
   return (
     <div className="bg-surface-container-lowest rounded-3xl p-6 border border-surface-container-high/30 shadow-sm space-y-4">
@@ -757,13 +772,56 @@ function CronJobsSection({
         <p className="text-xs text-on-surface-variant mt-0.5">การเปลี่ยนแปลงมีผลทันที (ไม่ต้อง restart)</p>
       </div>
 
-      <div className="space-y-1">
+      <div className="space-y-4">
         <JobToggle
           label="วิเคราะห์บทสนทนารายวัน"
           schedule="ทุกวัน 23:00"
           enabled={config.jobs.dailyAnalysis.enabled}
           onToggle={handleToggle}
         />
+
+        <div className="space-y-2">
+          <p className="text-xs font-bold text-on-surface">ผู้ประมวลผลสรุปรายวัน</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={savingMode}
+              onClick={() => handleModeChange('internal')}
+              className={cn(
+                'text-left rounded-2xl p-3 border transition-colors',
+                mode === 'internal'
+                  ? 'border-primary bg-primary/10'
+                  : 'border-surface-container-high bg-surface-container hover:bg-surface-container-high/60'
+              )}
+            >
+              <p className={cn('text-sm font-bold', mode === 'internal' ? 'text-primary' : 'text-on-surface')}>
+                ในโปรแกรม
+              </p>
+              <p className="text-[11px] text-on-surface-variant mt-0.5">
+                รัน AI ในระบบตามตาราง 23:00 และกดประมวลผลใหม่จากหน้าสรุปรายวันได้
+              </p>
+            </button>
+
+            <button
+              type="button"
+              disabled={savingMode}
+              onClick={() => handleModeChange('external')}
+              className={cn(
+                'text-left rounded-2xl p-3 border transition-colors',
+                mode === 'external'
+                  ? 'border-primary bg-primary/10'
+                  : 'border-surface-container-high bg-surface-container hover:bg-surface-container-high/60'
+              )}
+            >
+              <p className={cn('text-sm font-bold', mode === 'external' ? 'text-primary' : 'text-on-surface')}>
+                Agent ภายนอก
+              </p>
+              <p className="text-[11px] text-on-surface-variant mt-0.5">
+                ปิดการรัน AI ในโปรแกรม รอรับผลสรุปจาก External Agent ผ่าน API / MCP
+              </p>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

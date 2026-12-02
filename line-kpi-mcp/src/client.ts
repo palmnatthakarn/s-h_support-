@@ -170,6 +170,43 @@ export interface ConversationsQuery {
   status?: string;
 }
 
+export type DailyAnalysisMode = 'internal' | 'external';
+
+export interface DailyAnalysisModeResponse {
+  mode: DailyAnalysisMode;
+  enabled: boolean;
+}
+
+export interface IssueCategoryItem {
+  _id: string;
+  name: string;
+  description?: string;
+  keywords?: string[];
+  isActive: boolean;
+}
+
+export interface SubmitDailyReportItem {
+  conversationId: string;
+  category: string;
+  summary: string;
+}
+
+export interface SubmitDailyReportPayload {
+  date: string;
+  aiProvider?: string;
+  aiModel?: string;
+  results: SubmitDailyReportItem[];
+}
+
+export interface SubmitDailyReportResponse {
+  ok: true;
+  date: string;
+  updatedConversations: number;
+  totalConversations: number;
+  ignoredConversationIds: string[];
+  report: Record<string, unknown> | null;
+}
+
 export class SmllineCrmApiError extends Error {
   constructor(
     message: string,
@@ -307,5 +344,36 @@ export class SmllineCrmClient {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '') q.set(k, String(v));
     return this.request<Record<string, unknown>[]>(`/api/v1/conversations${q.size ? `?${q}` : ''}`);
+  }
+
+  // ---- Daily report & external analysis ----
+
+  async getDailyAnalysisMode(): Promise<DailyAnalysisModeResponse> {
+    return this.request<DailyAnalysisModeResponse>('/api/v1/daily-report/mode');
+  }
+
+  async getDailyReport(date?: string): Promise<Record<string, unknown> | null> {
+    const q = date ? `?date=${encodeURIComponent(date)}` : '';
+    return this.request<Record<string, unknown> | null>(`/api/v1/daily-report${q}`);
+  }
+
+  async getIssueCategories(): Promise<IssueCategoryItem[]> {
+    return this.request<IssueCategoryItem[]>('/api/v1/issue-categories');
+  }
+
+  async getConversationMessages(conversationId: string, limit?: number): Promise<CleanMessage[]> {
+    const q = new URLSearchParams({ noMedia: '1' });
+    if (limit !== undefined) q.set('limit', String(limit));
+    const raw = await this.request<RawGroupMessage[]>(
+      `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages?${q}`
+    );
+    return raw.map(stripMessageMedia);
+  }
+
+  async submitDailyReport(payload: SubmitDailyReportPayload): Promise<SubmitDailyReportResponse> {
+    return this.request<SubmitDailyReportResponse>('/api/v1/daily-report/submit', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   }
 }
