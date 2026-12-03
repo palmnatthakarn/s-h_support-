@@ -89,11 +89,15 @@ describe('MCP daily-report external analysis tools', () => {
       }
 
       if (req.method === 'POST' && u.pathname === '/api/v1/daily-report/submit') {
+        const distinctConvs = new Set(
+          (body.results as Array<{ conversationId: string }>).map((r) => r.conversationId)
+        ).size;
         return send(200, {
           ok: true,
           date: body.date,
-          updatedConversations: body.results.length,
-          totalConversations: body.results.length,
+          issueCount: body.results.length,
+          updatedConversations: distinctConvs,
+          totalConversations: distinctConvs,
           ignoredConversationIds: [],
           report: {
             _id: 'rep_2',
@@ -184,12 +188,22 @@ describe('MCP daily-report external analysis tools', () => {
               conversationId: 'conv_1',
               category: 'ปัญหาการติดตั้ง',
               summary: 'ลูกค้าส่งภาพปัญหาการติดตั้งและพนักงานแก้ไขให้เรียบร้อย',
+              startedAt: '09:00',
+              endedAt: '09:15',
+            },
+            {
+              conversationId: 'conv_1',
+              category: 'สอบถามการใช้งาน',
+              summary: 'ลูกค้าสอบถามวิธีตั้งค่าใบเสร็จ พนักงานส่งขั้นตอนให้แล้ว',
+              startedAt: '14:10',
+              endedAt: '14:25',
             },
           ],
         },
       });
       const submitJson = JSON.parse((submitRes.content as Array<{ text: string }>)[0].text);
       expect(submitJson.ok).toBe(true);
+      expect(submitJson.issueCount).toBe(2);
       expect(submitJson.updatedConversations).toBe(1);
       const postCall = calls.find((x) => x.url === '/api/v1/daily-report/submit');
       expect(postCall?.method).toBe('POST');
@@ -198,6 +212,7 @@ describe('MCP daily-report external analysis tools', () => {
         aiProvider: 'smllinecrm-agent',
         aiModel: 'external-llm',
       });
+      expect((postCall?.body as { results: unknown[] }).results).toHaveLength(2);
     } finally {
       await c.close();
     }

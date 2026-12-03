@@ -11,6 +11,8 @@ export interface ConversationCategoryResult {
   conversationId: string;
   category: string;
   summary: string;
+  startedAt?: string;   // optional HH:MM
+  endedAt?: string;     // optional HH:MM
 }
 
 export interface DailyAnalysisPromptParams {
@@ -48,7 +50,8 @@ export function buildDailyAnalysisPrompt(params: DailyAnalysisPromptParams): str
 วันที่: ${date}
 ${categoryHints}
 
-จัดประเภทแต่ละบทสนทนาด้านล่าง และสรุปประเด็นหลักของแต่ละบทสนทนาสั้นๆ (1 ประโยค)
+จัดประเภทและสรุปแต่ละเรื่อง/ปัญหาในบทสนทนาด้านล่าง (1 ปัญหา = 1 รายการใน JSON array)
+หากบทสนทนาเดียวกันมีการคุยหลายเรื่อง/หลายปัญหาแยกกัน ให้แยกออกเป็นหลายรายการโดยใช้ "conversationId" เดิมซ้ำ และระบุ "startedAt" / "endedAt" (รูปแบบ HH:MM) ของแต่ละเรื่อง:
 
 ${conversationBlocks}
 
@@ -57,7 +60,9 @@ ${conversationBlocks}
   {
     "conversationId": "<ID ของบทสนทนา>",
     "category": "<หมวดหมู่>",
-    "summary": "<สรุปประเด็นหลัก 1 ประโยค>"
+    "summary": "<สรุปประเด็นหลัก 1 ประโยค>",
+    "startedAt": "<HH:MM>",
+    "endedAt": "<HH:MM>"
   },
   ...
 ]`;

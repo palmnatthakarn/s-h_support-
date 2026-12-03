@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { DailyReport } from '../../models/DailyReport';
+import { DailyIssue } from '../../models/DailyIssue';
 import { Conversation } from '../../models/Conversation';
 import { CustomerGroup } from '../../models/CustomerGroup';
 import { Employee } from '../../models/Employee';
@@ -51,17 +52,29 @@ router.get('/jobs', async (req: Request, res: Response) => {
   const skip = (pageNum - 1) * limitNum;
 
   const sortField = sort === 'groupName' ? 'customerGroupId' : 'startedAt';
+  const hasIssues = Boolean(await DailyIssue.exists({ date: { $gte: dateStart, $lte: dateEnd } }));
 
-  const [data, total] = await Promise.all([
-    Conversation.find(filter)
-      .populate('customerGroupId', 'name')
-      .populate('participantEmployeeIds', 'name employeeCode')
-      .sort({ [sortField]: 1 })
-      .skip(skip)
-      .limit(limitNum)
-      .lean(),
-    Conversation.countDocuments(filter),
-  ]);
+  const [data, total] = hasIssues
+    ? await Promise.all([
+        DailyIssue.find(filter)
+          .populate('customerGroupId', 'name')
+          .populate('participantEmployeeIds', 'name employeeCode')
+          .sort({ [sortField]: 1 })
+          .skip(skip)
+          .limit(limitNum)
+          .lean(),
+        DailyIssue.countDocuments(filter),
+      ])
+    : await Promise.all([
+        Conversation.find(filter)
+          .populate('customerGroupId', 'name')
+          .populate('participantEmployeeIds', 'name employeeCode')
+          .sort({ [sortField]: 1 })
+          .skip(skip)
+          .limit(limitNum)
+          .lean(),
+        Conversation.countDocuments(filter),
+      ]);
 
   res.json({
     data,
@@ -80,12 +93,19 @@ router.get('/filter-options', async (req: Request, res: Response) => {
   const dateEnd   = new Date(`${dateStr}T23:59:59.999+07:00`);
 
   const dateFilter = { date: { $gte: dateStart, $lte: dateEnd } };
+  const hasIssues = Boolean(await DailyIssue.exists(dateFilter));
 
-  const [groupIds, categories, employeeIds] = await Promise.all([
-    Conversation.distinct('customerGroupId', dateFilter),
-    Conversation.distinct('issueCategory', dateFilter),
-    Conversation.distinct('participantEmployeeIds', dateFilter),
-  ]);
+  const [groupIds, categories, employeeIds] = hasIssues
+    ? await Promise.all([
+        DailyIssue.distinct('customerGroupId', dateFilter),
+        DailyIssue.distinct('issueCategory', dateFilter),
+        DailyIssue.distinct('participantEmployeeIds', dateFilter),
+      ])
+    : await Promise.all([
+        Conversation.distinct('customerGroupId', dateFilter),
+        Conversation.distinct('issueCategory', dateFilter),
+        Conversation.distinct('participantEmployeeIds', dateFilter),
+      ]);
 
   const [groups, employees] = await Promise.all([
     CustomerGroup.find({ _id: { $in: groupIds } }, 'name').lean(),
@@ -260,10 +280,25 @@ router.post('/submit', async (req: Request, res: Response) => {
       });
       return;
     }
+    if (
+      (item['startedAt'] !== undefined && (typeof item['startedAt'] !== 'string' || item['startedAt'].length > 40)) ||
+      (item['endedAt'] !== undefined && (typeof item['endedAt'] !== 'string' || item['endedAt'].length > 40))
+    ) {
+      res.status(400).json({
+        error: `results[${i}].startedAt and endedAt must be strings (max 40 chars)`,
+      });
+      return;
+    }
     parsedResults.push({
       conversationId: item['conversationId'].trim(),
       category: item['category'],
       summary: item['summary'],
+      ...(typeof item['startedAt'] === 'string' && item['startedAt'].trim()
+        ? { startedAt: item['startedAt'].trim() }
+        : {}),
+      ...(typeof item['endedAt'] === 'string' && item['endedAt'].trim()
+        ? { endedAt: item['endedAt'].trim() }
+        : {}),
     });
   }
 

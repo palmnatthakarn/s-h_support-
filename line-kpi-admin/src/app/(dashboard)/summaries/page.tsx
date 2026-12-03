@@ -532,17 +532,19 @@ function JobRow({ job, expanded, onToggle }: {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
 
+  const targetConversationId = job.conversationId ?? job._id;
+
   // Lazy load messages when expanded (transcript is not stored in real-time)
   useEffect(() => {
     if (!expanded) return;
     if (job.transcript && job.transcript.length > 0) return;
     if (messages.length > 0) return; // already loaded
     setLoadingMsgs(true);
-    messagesApi.list(job._id)
+    messagesApi.list(targetConversationId)
       .then(setMessages)
       .catch(() => {})
       .finally(() => setLoadingMsgs(false));
-  }, [expanded, job._id, job.transcript, messages.length]);
+  }, [expanded, targetConversationId, job.transcript, messages.length]);
 
   // Unified display entries: prefer transcript, fallback to fetched messages
   type ChatEntry = { senderDisplayName: string; senderType: string; textContent?: string; messageType: string };

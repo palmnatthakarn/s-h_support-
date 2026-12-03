@@ -189,6 +189,8 @@ export interface SubmitDailyReportItem {
   conversationId: string;
   category: string;
   summary: string;
+  startedAt?: string;
+  endedAt?: string;
 }
 
 export interface SubmitDailyReportPayload {
@@ -201,6 +203,7 @@ export interface SubmitDailyReportPayload {
 export interface SubmitDailyReportResponse {
   ok: true;
   date: string;
+  issueCount?: number;
   updatedConversations: number;
   totalConversations: number;
   ignoredConversationIds: string[];

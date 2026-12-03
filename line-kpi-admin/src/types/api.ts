@@ -54,6 +54,7 @@ export interface TranscriptEntry {
 
 export interface Conversation {
   _id: string;
+  conversationId?: string;
   lineGroupId: string;
   customerGroupId: { _id: string; name: string } | string;
   date: string;
