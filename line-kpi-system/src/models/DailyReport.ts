@@ -4,6 +4,7 @@ export interface IEmployeeBreakdown {
   employeeId: Types.ObjectId;
   employeeName: string;
   messageCount: number;
+  jobCount?: number;
 }
 
 export interface IIssueCategorySummary {
@@ -36,6 +37,7 @@ const employeeBreakdownSchema = new Schema<IEmployeeBreakdown>(
     employeeId: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
     employeeName: { type: String, required: true },
     messageCount: { type: Number, default: 0 },
+    jobCount: { type: Number, default: 0 },
   },
   { _id: false }
 );

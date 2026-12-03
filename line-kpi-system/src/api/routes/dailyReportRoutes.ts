@@ -12,14 +12,49 @@ const job = new DailyAnalysisJob();
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // GET /api/v1/daily-report?date=YYYY-MM-DD
-// Returns DailyReport summary for the given date
+// Returns DailyReport summary for the given date (enriches employeeBreakdown[].jobCount if missing)
 router.get('/', async (req: Request, res: Response) => {
-  const dateStr = (req.query['date'] as string) ?? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
-  const dateStart = new Date(`${dateStr}T00:00:00.000+07:00`);
-  const dateEnd   = new Date(`${dateStr}T23:59:59.999+07:00`);
+  try {
+    const dateStr = (req.query['date'] as string) ?? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+    const dateStart = new Date(`${dateStr}T00:00:00.000+07:00`);
+    const dateEnd   = new Date(`${dateStr}T23:59:59.999+07:00`);
+    const dateFilter = { date: { $gte: dateStart, $lte: dateEnd } };
 
-  const report = await DailyReport.findOne({ date: { $gte: dateStart, $lte: dateEnd } }).lean();
-  res.json(report ?? null);
+    const report = await DailyReport.findOne(dateFilter).lean();
+    if (!report) {
+      res.json(null);
+      return;
+    }
+
+    if (
+      Array.isArray(report.employeeBreakdown) &&
+      report.employeeBreakdown.length > 0 &&
+      report.employeeBreakdown.some((e) => e.jobCount == null)
+    ) {
+      const hasIssues = Boolean(await DailyIssue.exists(dateFilter));
+      const aggPipe = [
+        { $match: dateFilter },
+        { $unwind: '$participantEmployeeIds' },
+        { $group: { _id: '$participantEmployeeIds', jobCount: { $sum: 1 } } },
+      ];
+      const jobRows = hasIssues
+        ? await DailyIssue.aggregate<{ _id: unknown; jobCount: number }>(aggPipe)
+        : await Conversation.aggregate<{ _id: unknown; jobCount: number }>(aggPipe);
+
+      const jobMap = new Map(jobRows.map((r) => [String(r._id), r.jobCount]));
+      report.employeeBreakdown = report.employeeBreakdown
+        .map((e) => ({
+          ...e,
+          jobCount: e.jobCount ?? jobMap.get(String(e.employeeId)) ?? 0,
+        }))
+        .sort((a, b) => (b.jobCount ?? 0) - (a.jobCount ?? 0) || b.messageCount - a.messageCount);
+    }
+
+    res.json(report);
+  } catch (err) {
+    console.error('[DailyReportRoutes] GET / error:', err);
+    res.status(500).json({ error: 'Failed to load daily report' });
+  }
 });
 
 // GET /api/v1/daily-report/jobs?date=&groupId=&category=&employeeId=&sort=&page=&limit=
