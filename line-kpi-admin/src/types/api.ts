@@ -155,6 +155,7 @@ export interface EmployeeBreakdown {
   employeeId: string;
   employeeName: string;
   messageCount: number;
+  jobCount?: number;
 }
 
 export interface IssueCategorySummary {

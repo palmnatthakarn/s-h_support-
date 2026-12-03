@@ -58,6 +58,47 @@ function extractEmployeeObjectIds(
   );
 }
 
+interface EmployeeMessageStamp {
+  employeeId?: Types.ObjectId;
+  timestamp: Date;
+}
+
+function resolveIssueEmployees(
+  empMsgs: EmployeeMessageStamp[],
+  startedAt: Date,
+  lastMessageAt: Date,
+  fallbackEmpIds: Types.ObjectId[]
+): Types.ObjectId[] {
+  if (empMsgs.length === 0) return fallbackEmpIds;
+  const startMs = startedAt.getTime() - 60_000;
+  const endMs = lastMessageAt.getTime() + 60_000;
+  const seen = new Map<string, Types.ObjectId>();
+  for (const m of empMsgs) {
+    if (!m.employeeId) continue;
+    const t = new Date(m.timestamp).getTime();
+    if (t >= startMs && t <= endMs) {
+      seen.set(m.employeeId.toString(), m.employeeId);
+    }
+  }
+  return seen.size > 0 ? [...seen.values()] : fallbackEmpIds;
+}
+
+function incrementEmployeeJobCounts(
+  map: Map<string, number>,
+  empIds: Types.ObjectId[]
+): void {
+  const unique = new Set(empIds.map((id) => id.toString()));
+  for (const id of unique) {
+    map.set(id, (map.get(id) ?? 0) + 1);
+  }
+}
+
+function sortEmployeeBreakdown(list: IEmployeeBreakdown[]): IEmployeeBreakdown[] {
+  return list.sort(
+    (a, b) => (b.jobCount ?? 0) - (a.jobCount ?? 0) || b.messageCount - a.messageCount
+  );
+}
+
 // ---- Static run state (in-memory, for progress tracking) ----
 export interface DailyAnalysisRunState {
   date: string;
@@ -156,6 +197,7 @@ export class DailyAnalysisJob {
       let totalCustomerMessages = 0;
       let totalEmployeeMessages = 0;
       const employeeMessageMap = new Map<string, { name: string; count: number }>();
+      const employeeJobCountMap = new Map<string, number>();
       const categoryCountMap = new Map<string, number>();
 
       for (const groupId of groupIds) {
@@ -168,6 +210,7 @@ export class DailyAnalysisJob {
             masterCategories,
             force,
             employeeMessageMap,
+            employeeJobCountMap,
             categoryCountMap,
             onCounts: (jobs, msgs, custMsgs, empMsgs) => {
               totalJobCount += jobs;
@@ -188,15 +231,27 @@ export class DailyAnalysisJob {
       }
 
       // Build final summary arrays
+      const allEmpIds = new Set<string>([
+        ...employeeMessageMap.keys(),
+        ...employeeJobCountMap.keys(),
+      ]);
+      const missingNameIds = [...allEmpIds].filter((id) => !employeeMessageMap.has(id));
+      const missingEmpDocs = missingNameIds.length > 0
+        ? await Employee.find({ _id: { $in: missingNameIds } }, 'name').lean()
+        : [];
+      const missingEmpNameMap = new Map(missingEmpDocs.map((e) => [e._id.toString(), e.name]));
+
       const employeeBreakdown: IEmployeeBreakdown[] = [];
-      for (const [empIdStr, { name, count }] of employeeMessageMap) {
+      for (const empIdStr of allEmpIds) {
+        const msgEntry = employeeMessageMap.get(empIdStr);
         employeeBreakdown.push({
           employeeId: new Types.ObjectId(empIdStr),
-          employeeName: name,
-          messageCount: count,
+          employeeName: msgEntry?.name ?? missingEmpNameMap.get(empIdStr) ?? empIdStr,
+          messageCount: msgEntry?.count ?? 0,
+          jobCount: employeeJobCountMap.get(empIdStr) ?? 0,
         });
       }
-      employeeBreakdown.sort((a, b) => b.messageCount - a.messageCount);
+      sortEmployeeBreakdown(employeeBreakdown);
 
       const issueCategorySummary: IIssueCategorySummary[] = [];
       for (const [category, count] of categoryCountMap) {
@@ -277,6 +332,7 @@ export class DailyAnalysisJob {
     const matchedIds = new Set<string>();
     const groupIds = new Set<string>();
     const categoryCountMap = new Map<string, number>();
+    const employeeJobCountMap = new Map<string, number>();
     const issuesToInsert: Array<Record<string, unknown>> = [];
 
     let updatedConversations = 0;
@@ -323,18 +379,34 @@ export class DailyAnalysisJob {
         await Conversation.updateOne({ _id: conv._id }, { $set: updateFields });
         updatedConversations++;
 
+        const empMsgStamps: EmployeeMessageStamp[] = submittedItems.length > 1
+          ? await Message.find(
+              { conversationId: conv._id, senderType: 'employee', employeeId: { $ne: null } },
+              'employeeId timestamp'
+            ).lean()
+          : [];
+
         for (const item of submittedItems) {
           const cat = item.category.trim() || 'ปัญหาทั่วไป';
           const summary = item.summary.trim();
+          const issueStartedAt = resolveIssueTime(input.date, item.startedAt, conv.startedAt);
+          const issueEndedAt = resolveIssueTime(input.date, item.endedAt, conv.lastMessageAt);
+          const issueEmpIds = resolveIssueEmployees(
+            empMsgStamps,
+            issueStartedAt,
+            issueEndedAt,
+            empObjectIds
+          );
+          incrementEmployeeJobCounts(employeeJobCountMap, issueEmpIds);
           issuesToInsert.push({
             date: dateStart,
             customerGroupId: conv.customerGroupId,
             conversationId: conv._id,
             issueCategory: cat,
             issueSummary: summary,
-            startedAt: resolveIssueTime(input.date, item.startedAt, conv.startedAt),
-            lastMessageAt: resolveIssueTime(input.date, item.endedAt, conv.lastMessageAt),
-            participantEmployeeIds: empObjectIds,
+            startedAt: issueStartedAt,
+            lastMessageAt: issueEndedAt,
+            participantEmployeeIds: issueEmpIds,
             avgResponseMs: conv.avgResponseMs,
             source: 'external',
           });
@@ -342,6 +414,7 @@ export class DailyAnalysisJob {
         }
       } else {
         const existingCat = conv.issueCategory?.trim() || 'ปัญหาทั่วไป';
+        incrementEmployeeJobCounts(employeeJobCountMap, empObjectIds);
         issuesToInsert.push({
           date: dateStart,
           customerGroupId: conv.customerGroupId,
@@ -370,7 +443,7 @@ export class DailyAnalysisJob {
       }
     }
 
-    const employeeBreakdown = await this.computeEmployeeBreakdown(conversations);
+    const employeeBreakdown = await this.computeEmployeeBreakdown(conversations, employeeJobCountMap);
 
     const issueCategorySummary: IIssueCategorySummary[] = [];
     for (const [category, count] of categoryCountMap) {
@@ -429,7 +502,8 @@ export class DailyAnalysisJob {
       _id: Types.ObjectId;
       employeeMessageCount?: number;
       participantEmployeeIds?: Array<{ _id: Types.ObjectId; name: string } | Types.ObjectId>;
-    }>
+    }>,
+    employeeJobCountMap: Map<string, number>
   ): Promise<IEmployeeBreakdown[]> {
     if (conversations.length === 0) return [];
 
@@ -445,21 +519,32 @@ export class DailyAnalysisJob {
       { $group: { _id: '$employeeId', messageCount: { $sum: 1 } } },
     ]);
 
-    if (aggRows.length > 0) {
-      const empIds = aggRows.map((r) => r._id);
-      const employees = await Employee.find({ _id: { $in: empIds } }, 'name').lean();
+    if (aggRows.length > 0 || employeeJobCountMap.size > 0) {
+      const msgCountMap = new Map<string, number>(
+        aggRows.map((row) => [row._id.toString(), row.messageCount])
+      );
+      const allEmpIds = new Set<string>([
+        ...msgCountMap.keys(),
+        ...employeeJobCountMap.keys(),
+      ]);
+      const employees = allEmpIds.size > 0
+        ? await Employee.find({ _id: { $in: [...allEmpIds] } }, 'name').lean()
+        : [];
       const empNameMap = new Map(employees.map((e) => [e._id.toString(), e.name]));
 
-      const breakdown: IEmployeeBreakdown[] = aggRows.map((row) => ({
-        employeeId: row._id,
-        employeeName: empNameMap.get(row._id.toString()) ?? row._id.toString(),
-        messageCount: row.messageCount,
-      }));
-      breakdown.sort((a, b) => b.messageCount - a.messageCount);
-      return breakdown;
+      const breakdown: IEmployeeBreakdown[] = [];
+      for (const empIdStr of allEmpIds) {
+        breakdown.push({
+          employeeId: new Types.ObjectId(empIdStr),
+          employeeName: empNameMap.get(empIdStr) ?? empIdStr,
+          messageCount: msgCountMap.get(empIdStr) ?? 0,
+          jobCount: employeeJobCountMap.get(empIdStr) ?? 0,
+        });
+      }
+      return sortEmployeeBreakdown(breakdown);
     }
 
-    // Fallback if Message rows were already cleaned up
+    // Fallback if Message rows were already cleaned up and job map is empty
     const fallbackMap = new Map<string, { name: string; count: number }>();
     for (const conv of conversations) {
       for (const empRef of conv.participantEmployeeIds ?? []) {
@@ -484,10 +569,10 @@ export class DailyAnalysisJob {
         employeeId: new Types.ObjectId(empIdStr),
         employeeName: name,
         messageCount: count,
+        jobCount: employeeJobCountMap.get(empIdStr) ?? 0,
       });
     }
-    breakdown.sort((a, b) => b.messageCount - a.messageCount);
-    return breakdown;
+    return sortEmployeeBreakdown(breakdown);
   }
 
   private yesterday(): string {
@@ -504,10 +589,14 @@ export class DailyAnalysisJob {
     masterCategories: MasterCategoryHint[];
     force: boolean;
     employeeMessageMap: Map<string, { name: string; count: number }>;
+    employeeJobCountMap: Map<string, number>;
     categoryCountMap: Map<string, number>;
     onCounts: (jobs: number, msgs: number, custMsgs: number, empMsgs: number) => void;
   }): Promise<void> {
-    const { groupId, date, dateStart, dateEnd, masterCategories, employeeMessageMap, categoryCountMap, onCounts } = opts;
+    const {
+      groupId, date, dateStart, dateEnd, masterCategories,
+      employeeMessageMap, employeeJobCountMap, categoryCountMap, onCounts,
+    } = opts;
 
     // Load group name
     const group = await CustomerGroup.findById(groupId).lean();
@@ -650,17 +739,32 @@ export class DailyAnalysisJob {
           { _id: conv._id },
           { $set: { issueCategory: firstCat, issueSummary: firstSummary } }
         );
+        const empMsgStamps: EmployeeMessageStamp[] = aiItems.length > 1
+          ? await Message.find(
+              { conversationId: conv._id, senderType: 'employee', employeeId: { $ne: null } },
+              'employeeId timestamp'
+            ).lean()
+          : [];
         for (const item of aiItems) {
           const cat = item.category?.trim() || 'ปัญหาทั่วไป';
+          const issueStartedAt = resolveIssueTime(date, item.startedAt, conv.startedAt);
+          const issueEndedAt = resolveIssueTime(date, item.endedAt, conv.lastMessageAt);
+          const issueEmpIds = resolveIssueEmployees(
+            empMsgStamps,
+            issueStartedAt,
+            issueEndedAt,
+            empObjectIds
+          );
+          incrementEmployeeJobCounts(employeeJobCountMap, issueEmpIds);
           issuesToInsert.push({
             date: dateStart,
             customerGroupId: conv.customerGroupId,
             conversationId: conv._id,
             issueCategory: cat,
             issueSummary: item.summary?.trim() ?? '',
-            startedAt: resolveIssueTime(date, item.startedAt, conv.startedAt),
-            lastMessageAt: resolveIssueTime(date, item.endedAt, conv.lastMessageAt),
-            participantEmployeeIds: empObjectIds,
+            startedAt: issueStartedAt,
+            lastMessageAt: issueEndedAt,
+            participantEmployeeIds: issueEmpIds,
             avgResponseMs: conv.avgResponseMs,
             source: 'internal',
           });
@@ -672,6 +776,7 @@ export class DailyAnalysisJob {
           { _id: conv._id },
           { $set: { issueCategory: 'ปัญหาทั่วไป' } }
         );
+        incrementEmployeeJobCounts(employeeJobCountMap, empObjectIds);
         issuesToInsert.push({
           date: dateStart,
           customerGroupId: conv.customerGroupId,

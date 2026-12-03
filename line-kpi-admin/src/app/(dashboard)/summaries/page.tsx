@@ -259,7 +259,15 @@ function SummariesContent() {
 
       {/* Summary Cards */}
       {report && report.status === 'complete' ? (
-        <SummarySection report={report} />
+        <SummarySection
+          report={report}
+          selectedEmployeeId={employeeId}
+          onSelectEmployee={(id) => {
+            const next = employeeId === id ? '' : id;
+            setEmployeeId(next);
+            pushParams({ employeeId: next });
+          }}
+        />
       ) : report?.status === 'pending' ? (
         <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 text-sm text-amber-700 dark:text-amber-400">
           {analysisMode === 'external'
@@ -303,7 +311,19 @@ function SummariesContent() {
 // ============================================================
 // Summary Section
 // ============================================================
-function SummarySection({ report }: { report: DailyReport }) {
+function SummarySection({
+  report,
+  selectedEmployeeId,
+  onSelectEmployee,
+}: {
+  report: DailyReport;
+  selectedEmployeeId: string;
+  onSelectEmployee: (employeeId: string) => void;
+}) {
+  const sortedEmployees = [...report.employeeBreakdown].sort(
+    (a, b) => (b.jobCount ?? 0) - (a.jobCount ?? 0) || b.messageCount - a.messageCount
+  );
+
   return (
     <div className="bg-surface-container-lowest rounded-3xl p-6 border border-surface-container-high/30 shadow-sm space-y-5">
       {/* Stat cards */}
@@ -314,7 +334,7 @@ function SummarySection({ report }: { report: DailyReport }) {
         <SummaryCard icon={Tag} label="ประเภทปัญหา" value={report.issueCategorySummary.length} />
       </div>
 
-      {/* Message breakdown */}
+      {/* Message & Issue Category breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-surface-container rounded-2xl p-4 space-y-2">
           <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">ข้อความแยกตามประเภท</p>
@@ -328,15 +348,6 @@ function SummarySection({ report }: { report: DailyReport }) {
               <p className="text-xs text-on-surface-variant">พนักงาน</p>
             </div>
           </div>
-          {report.employeeBreakdown.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {report.employeeBreakdown.slice(0, 8).map((e) => (
-                <span key={e.employeeId} className="text-[10px] bg-surface-container-high px-2 py-0.5 rounded-lg text-on-surface-variant">
-                  {e.employeeName}: <span className="font-bold text-on-surface">{e.messageCount}</span>
-                </span>
-              ))}
-            </div>
-          )}
         </div>
 
         <div className="bg-surface-container rounded-2xl p-4 space-y-2">
@@ -357,6 +368,54 @@ function SummarySection({ report }: { report: DailyReport }) {
           </div>
         </div>
       </div>
+
+      {/* Per-employee Job/Case breakdown */}
+      {sortedEmployees.length > 0 && (
+        <div className="bg-surface-container rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
+              งานรายพนักงาน (Job/Case)
+            </p>
+            <p className="text-[11px] text-on-surface-variant">คลิกชื่อพนักงานเพื่อกรองรายการด้านล่าง</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {sortedEmployees.map((e) => {
+              const active = selectedEmployeeId === e.employeeId;
+              return (
+                <button
+                  key={e.employeeId}
+                  type="button"
+                  onClick={() => onSelectEmployee(e.employeeId)}
+                  className={cn(
+                    'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs border transition-colors',
+                    active
+                      ? 'bg-primary text-on-primary border-primary'
+                      : 'bg-surface-container-lowest text-on-surface border-surface-container-high hover:bg-surface-container-high/60'
+                  )}
+                >
+                  <span className="font-bold">{e.employeeName}</span>
+                  <span
+                    className={cn(
+                      'font-extrabold',
+                      active ? 'text-on-primary' : 'text-primary'
+                    )}
+                  >
+                    {e.jobCount ?? 0} งาน
+                  </span>
+                  <span
+                    className={cn(
+                      'text-[11px]',
+                      active ? 'text-on-primary/80' : 'text-on-surface-variant'
+                    )}
+                  >
+                    ({e.messageCount} ข้อความ)
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {(report.aiProvider || report.aiModel) && (
         <p className="text-[11px] text-on-surface-variant text-right">
