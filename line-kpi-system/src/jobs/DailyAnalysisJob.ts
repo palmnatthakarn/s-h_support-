@@ -2,17 +2,20 @@ import { Types } from 'mongoose';
 import { Conversation } from '../models/Conversation';
 import { Employee } from '../models/Employee';
 import { CustomerGroup } from '../models/CustomerGroup';
+import { DailyIssue } from '../models/DailyIssue';
 import { DailyReport, IEmployeeBreakdown, IIssueCategorySummary } from '../models/DailyReport';
 import { IssueCategoryMaster } from '../models/IssueCategoryMaster';
 import { Message } from '../models/Message';
 import { aiRouter } from '../services/ai';
 import { MasterCategoryHint } from '../services/ai/AiAdapter';
-import { ConversationInput } from './prompts/dailyAnalysis';
+import { ConversationCategoryResult, ConversationInput } from './prompts/dailyAnalysis';
 
 export interface ExternalDailyAnalysisItem {
   conversationId: string;
   category: string;
   summary: string;
+  startedAt?: string;
+  endedAt?: string;
 }
 
 export interface SubmitDailyReportInput {
@@ -25,10 +28,34 @@ export interface SubmitDailyReportInput {
 export interface SubmitDailyReportResult {
   ok: true;
   date: string;
+  issueCount: number;
   updatedConversations: number;
   totalConversations: number;
   ignoredConversationIds: string[];
   report: unknown;
+}
+
+function resolveIssueTime(dateStr: string, raw: string | undefined, fallback: Date): Date {
+  const trimmed = raw?.trim();
+  if (!trimmed) return fallback;
+  const hmMatch = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
+  if (hmMatch) {
+    const hh = hmMatch[1].padStart(2, '0');
+    const mm = hmMatch[2];
+    const ss = hmMatch[3] ?? '00';
+    const d = new Date(`${dateStr}T${hh}:${mm}:${ss}.000+07:00`);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+}
+
+function extractEmployeeObjectIds(
+  refs: Array<{ _id: Types.ObjectId } | Types.ObjectId> | undefined
+): Types.ObjectId[] {
+  return (refs ?? []).map((ref) =>
+    typeof ref === 'object' && '_id' in ref ? ref._id : ref
+  );
 }
 
 // ---- Static run state (in-memory, for progress tracking) ----
@@ -119,6 +146,9 @@ export class DailyAnalysisJob {
         description: m.description,
         keywords: m.keywords,
       }));
+
+      // Clear previous per-issue records for this date before re-generating
+      await DailyIssue.deleteMany({ date: { $gte: dateStart, $lte: dateEnd } });
 
       // Accumulators for DailyReport summary
       let totalJobCount = 0;
@@ -234,14 +264,20 @@ export class DailyAnalysisJob {
       )
       .lean();
 
-    const resultMap = new Map<string, ExternalDailyAnalysisItem>();
+    const resultsByConv = new Map<string, ExternalDailyAnalysisItem[]>();
     for (const item of input.results) {
-      resultMap.set(item.conversationId, item);
+      const list = resultsByConv.get(item.conversationId);
+      if (list) {
+        list.push(item);
+      } else {
+        resultsByConv.set(item.conversationId, [item]);
+      }
     }
 
     const matchedIds = new Set<string>();
     const groupIds = new Set<string>();
     const categoryCountMap = new Map<string, number>();
+    const issuesToInsert: Array<Record<string, unknown>> = [];
 
     let updatedConversations = 0;
     let totalMessages = 0;
@@ -256,15 +292,17 @@ export class DailyAnalysisJob {
       customerMessages += conv.customerMessageCount ?? 0;
       employeeMessages += conv.employeeMessageCount ?? 0;
 
-      const submitted = resultMap.get(convId);
-      if (submitted) {
+      const empObjectIds = extractEmployeeObjectIds(conv.participantEmployeeIds);
+      const submittedItems = resultsByConv.get(convId);
+
+      if (submittedItems && submittedItems.length > 0) {
         matchedIds.add(convId);
-        const cat = submitted.category.trim() || 'ปัญหาทั่วไป';
-        const summary = submitted.summary.trim();
+        const firstCat = submittedItems[0].category.trim() || 'ปัญหาทั่วไป';
+        const firstSummary = submittedItems[0].summary.trim();
 
         const updateFields: Record<string, unknown> = {
-          issueCategory: cat,
-          issueSummary: summary,
+          issueCategory: firstCat,
+          issueSummary: firstSummary,
         };
 
         if (!conv.transcript || conv.transcript.length === 0) {
@@ -283,12 +321,46 @@ export class DailyAnalysisJob {
         }
 
         await Conversation.updateOne({ _id: conv._id }, { $set: updateFields });
-        categoryCountMap.set(cat, (categoryCountMap.get(cat) ?? 0) + 1);
         updatedConversations++;
+
+        for (const item of submittedItems) {
+          const cat = item.category.trim() || 'ปัญหาทั่วไป';
+          const summary = item.summary.trim();
+          issuesToInsert.push({
+            date: dateStart,
+            customerGroupId: conv.customerGroupId,
+            conversationId: conv._id,
+            issueCategory: cat,
+            issueSummary: summary,
+            startedAt: resolveIssueTime(input.date, item.startedAt, conv.startedAt),
+            lastMessageAt: resolveIssueTime(input.date, item.endedAt, conv.lastMessageAt),
+            participantEmployeeIds: empObjectIds,
+            avgResponseMs: conv.avgResponseMs,
+            source: 'external',
+          });
+          categoryCountMap.set(cat, (categoryCountMap.get(cat) ?? 0) + 1);
+        }
       } else {
         const existingCat = conv.issueCategory?.trim() || 'ปัญหาทั่วไป';
+        issuesToInsert.push({
+          date: dateStart,
+          customerGroupId: conv.customerGroupId,
+          conversationId: conv._id,
+          issueCategory: existingCat,
+          issueSummary: conv.issueSummary ?? '',
+          startedAt: conv.startedAt,
+          lastMessageAt: conv.lastMessageAt,
+          participantEmployeeIds: empObjectIds,
+          avgResponseMs: conv.avgResponseMs,
+          source: 'external',
+        });
         categoryCountMap.set(existingCat, (categoryCountMap.get(existingCat) ?? 0) + 1);
       }
+    }
+
+    await DailyIssue.deleteMany({ date: { $gte: dateStart, $lte: dateEnd } });
+    if (issuesToInsert.length > 0) {
+      await DailyIssue.insertMany(issuesToInsert);
     }
 
     const ignoredConversationIds: string[] = [];
@@ -314,7 +386,7 @@ export class DailyAnalysisJob {
       date: dateStart,
       status: 'complete',
       groupCount,
-      jobCount: conversations.length,
+      jobCount: issuesToInsert.length,
       totalMessages,
       customerMessages,
       employeeMessages,
@@ -344,6 +416,7 @@ export class DailyAnalysisJob {
     return {
       ok: true,
       date: input.date,
+      issueCount: issuesToInsert.length,
       updatedConversations,
       totalConversations: conversations.length,
       ignoredConversationIds,
@@ -533,7 +606,7 @@ export class DailyAnalysisJob {
     );
 
     // Call AI — batch analysis for this group
-    let aiResults: import('./prompts/dailyAnalysis').ConversationCategoryResult[] = [];
+    let aiResults: ConversationCategoryResult[] = [];
     try {
       const { result } = await aiRouter.callWithFailover(
         'issueAnalysis',
@@ -550,35 +623,81 @@ export class DailyAnalysisJob {
       // Continue without category data
     }
 
-    // Map results by conversationId
-    const resultMap = new Map(aiResults.map((r) => [r.conversationId, r]));
+    // Group results by conversationId (1 conversation can yield multiple issues)
+    const resultsByConv = new Map<string, ConversationCategoryResult[]>();
+    for (const r of aiResults) {
+      const list = resultsByConv.get(r.conversationId);
+      if (list) {
+        list.push(r);
+      } else {
+        resultsByConv.set(r.conversationId, [r]);
+      }
+    }
 
-    // Update each conversation
+    const issuesToInsert: Array<Record<string, unknown>> = [];
+
+    // Update each conversation and build DailyIssue records
     for (const conv of conversations) {
-      const aiRes = resultMap.get(conv._id.toString());
-      if (aiRes) {
-        const cat = aiRes.category || 'ปัญหาทั่วไป';
+      const empObjectIds = extractEmployeeObjectIds(
+        conv.participantEmployeeIds as unknown as Array<{ _id: Types.ObjectId } | Types.ObjectId>
+      );
+      const aiItems = resultsByConv.get(conv._id.toString());
+
+      if (aiItems && aiItems.length > 0) {
+        const firstCat = aiItems[0].category?.trim() || 'ปัญหาทั่วไป';
+        const firstSummary = aiItems[0].summary?.trim() ?? '';
         await Conversation.updateOne(
           { _id: conv._id },
-          { $set: { issueCategory: cat, issueSummary: aiRes.summary } }
+          { $set: { issueCategory: firstCat, issueSummary: firstSummary } }
         );
-        categoryCountMap.set(cat, (categoryCountMap.get(cat) ?? 0) + 1);
+        for (const item of aiItems) {
+          const cat = item.category?.trim() || 'ปัญหาทั่วไป';
+          issuesToInsert.push({
+            date: dateStart,
+            customerGroupId: conv.customerGroupId,
+            conversationId: conv._id,
+            issueCategory: cat,
+            issueSummary: item.summary?.trim() ?? '',
+            startedAt: resolveIssueTime(date, item.startedAt, conv.startedAt),
+            lastMessageAt: resolveIssueTime(date, item.endedAt, conv.lastMessageAt),
+            participantEmployeeIds: empObjectIds,
+            avgResponseMs: conv.avgResponseMs,
+            source: 'internal',
+          });
+          categoryCountMap.set(cat, (categoryCountMap.get(cat) ?? 0) + 1);
+        }
       } else {
         // No category from AI — mark as general
         await Conversation.updateOne(
           { _id: conv._id },
           { $set: { issueCategory: 'ปัญหาทั่วไป' } }
         );
+        issuesToInsert.push({
+          date: dateStart,
+          customerGroupId: conv.customerGroupId,
+          conversationId: conv._id,
+          issueCategory: 'ปัญหาทั่วไป',
+          issueSummary: conv.issueSummary ?? '',
+          startedAt: conv.startedAt,
+          lastMessageAt: conv.lastMessageAt,
+          participantEmployeeIds: empObjectIds,
+          avgResponseMs: conv.avgResponseMs,
+          source: 'internal',
+        });
         categoryCountMap.set('ปัญหาทั่วไป', (categoryCountMap.get('ปัญหาทั่วไป') ?? 0) + 1);
       }
     }
 
-    // Report counts back
+    if (issuesToInsert.length > 0) {
+      await DailyIssue.insertMany(issuesToInsert);
+    }
+
+    // Report counts back (job count = actual issues created)
     const totalConvMsgs = conversations.reduce((s, c) => s + (c.messageCount ?? 0), 0);
     const totalCustMsgs = conversations.reduce((s, c) => s + (c.customerMessageCount ?? 0), 0);
     const totalEmpMsgs = conversations.reduce((s, c) => s + (c.employeeMessageCount ?? 0), 0);
-    onCounts(conversations.length, totalConvMsgs, totalCustMsgs, totalEmpMsgs);
+    onCounts(issuesToInsert.length, totalConvMsgs, totalCustMsgs, totalEmpMsgs);
 
-    console.log(`[DailyAnalysisJob] Group "${groupName}": ${conversations.length} conversations processed`);
+    console.log(`[DailyAnalysisJob] Group "${groupName}": ${conversations.length} conversations -> ${issuesToInsert.length} issues`);
   }
 }

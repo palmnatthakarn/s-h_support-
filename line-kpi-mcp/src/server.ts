@@ -276,7 +276,7 @@ export function createSmllineCrmMcpServer(
 
   server.tool(
     'submit_daily_report',
-    'Submit external daily analysis results (category and 1-sentence Thai summary per conversationId) so SMLLineCRM updates Conversations and computes/stores the DailyReport summary.',
+    'Submit external daily analysis results (1 entry per distinct issue/topic; the same conversationId may appear multiple times with optional startedAt/endedAt). SMLLineCRM stores DailyIssue records, updates Conversations, and computes DailyReport totals.',
     {
       date: dateArg.describe('Target date in YYYY-MM-DD (Asia/Bangkok)'),
       aiProvider: z.string().min(1).max(100).optional().describe('External agent/provider identifier'),
@@ -287,6 +287,8 @@ export function createSmllineCrmMcpServer(
             conversationId: z.string().min(1),
             category: z.string().min(1),
             summary: z.string().min(1),
+            startedAt: z.string().max(40).optional().describe('Issue start time (HH:MM Asia/Bangkok or ISO 8601)'),
+            endedAt: z.string().max(40).optional().describe('Issue end time (HH:MM Asia/Bangkok or ISO 8601)'),
           })
         )
         .max(2000),
