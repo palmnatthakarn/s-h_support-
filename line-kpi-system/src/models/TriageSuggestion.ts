@@ -35,6 +35,8 @@ export interface ITriageSuggestion extends Document {
   promptTokens: number;
   completionTokens: number;
   error: string;
+  /** AI tries so far for this stretch (failed ones are retried) */
+  attempts: number;
 
   /** Decision (for accuracy stats): what the person finally chose */
   decidedBy: Types.ObjectId | null;
@@ -72,6 +74,7 @@ const schema = new Schema<ITriageSuggestion>(
     promptTokens: { type: Number, default: 0 },
     completionTokens: { type: Number, default: 0 },
     error: { type: String, default: '' },
+    attempts: { type: Number, default: 1 },
 
     decidedBy: { type: Schema.Types.ObjectId, ref: 'AdminUser', default: null },
     decidedByName: { type: String, default: '' },

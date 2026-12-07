@@ -26,6 +26,8 @@ import { pushTextToGroup } from './LinePush';
 import { appendMessages, createTask, type Actor } from './TaskService';
 
 const MAX_PER_RUN = 20;
+/** A failed AI call is retried on the next runs, up to this many tries */
+const MAX_ATTEMPTS = 3;
 const CONTEXT_MESSAGES = 20;
 const MAX_CHARS = 300;
 /** Do not reach back further than this (a fresh install must not triage last month) */
@@ -104,10 +106,33 @@ ${chat}
 {"is_task":true,"department":"IT","category":"IT-01","title":"","summary":"","priority":"NORMAL","append_to":null,"confidence":0.8}`;
 }
 
+/** The first balanced {...} in the text (models sometimes add a second object or prose after it). */
+export function firstJsonObject(raw: string): string | null {
+  const start = raw.indexOf('{');
+  if (start < 0) return null;
+  let depth = 0;
+  let inStr = false;
+  for (let i = start; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inStr) {
+      if (ch === '\\') i++;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') inStr = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}' && --depth === 0) return raw.slice(start, i + 1);
+  }
+  return null;
+}
+
 export function parseVerdict(raw: string, categories: Category[], openTasks: OpenTask[]): AiVerdict {
-  const m = raw.replace(/```(json)?/gi, '').match(/\{[\s\S]*\}/);
-  if (!m) throw new Error(`AI ไม่ได้ตอบเป็น JSON: ${raw.slice(0, 120)}`);
-  const j = JSON.parse(m[0]) as Record<string, unknown>;
+  const obj = firstJsonObject(raw);
+  if (!obj) throw new Error(`AI ไม่ได้ตอบเป็น JSON: ${raw.slice(0, 200)}`);
+  let j: Record<string, unknown>;
+  try {
+    j = JSON.parse(obj) as Record<string, unknown>;
+  } catch {
+    throw new Error(`อ่าน JSON จาก AI ไม่ได้: ${raw.slice(0, 200)}`);
+  }
   const department = isDepartment(j.department) ? j.department : null;
   const cat = categories.find((c) => c.code === String(j.category ?? '').trim().toUpperCase());
   const appendNo = Number(j.append_to);
@@ -165,10 +190,12 @@ export async function runTriage(opts: { force?: boolean } = {}, now = new Date()
     for (const c of convs) {
       if (sum.checked >= MAX_PER_RUN) break;
       const snapshotAt = c.lastCustomerMessageAt!;
-      if (await TriageSuggestion.exists({ conversationId: c._id, snapshotAt })) continue;
+      const seen = await TriageSuggestion.findOne({ conversationId: c._id, snapshotAt }).select('status attempts').lean();
+      if (seen && (seen.status !== 'failed' || seen.attempts >= MAX_ATTEMPTS)) continue;
+      if (seen) await TriageSuggestion.deleteOne({ _id: seen._id, status: 'failed' }); // retry a failed AI call
       sum.checked++;
       actor ??= await aiActor();
-      const r = await triageOne(c as unknown as IConversation, snapshotAt, s, departments, categories, actor);
+      const r = await triageOne(c as unknown as IConversation, snapshotAt, s, departments, categories, actor, (seen?.attempts ?? 0) + 1);
       sum[r.outcome]++;
       if (r.alert) alerts.push(r.alert);
     }
@@ -186,7 +213,7 @@ type Outcome = 'skipped' | 'pending' | 'created' | 'appended' | 'failed';
 
 async function triageOne(
   c: IConversation, snapshotAt: Date, s: ITriageSettings,
-  departments: { code: DeptCode; name: string }[], categories: Category[], actor: Actor,
+  departments: { code: DeptCode; name: string }[], categories: Category[], actor: Actor, attempts: number,
 ): Promise<{ outcome: Outcome; alert?: Alert }> {
   // New messages = since the last decided stretch; a still-pending older stretch is re-read and merged
   const prev = await TriageSuggestion.findOne({ conversationId: c._id, snapshotAt: { $lt: snapshotAt }, status: { $ne: 'pending' } })
@@ -196,7 +223,7 @@ async function triageOne(
     timestamp: { $gt: prev?.snapshotAt ?? new Date(0), $lte: snapshotAt },
   }).sort({ timestamp: 1 }).limit(50).lean();
 
-  const base = { conversationId: c._id, customerGroupId: c.customerGroupId, snapshotAt, messageIds: fresh.map((m) => m._id) };
+  const base = { conversationId: c._id, customerGroupId: c.customerGroupId, snapshotAt, messageIds: fresh.map((m) => m._id), attempts };
   const save = async (doc: Partial<ITriageSuggestion>) => {
     try {
       return await TriageSuggestion.create({ ...base, ...doc });
