@@ -53,12 +53,36 @@ log ของการเปิดเอง: `%USERPROFILE%\.pm2\resurrect.log`
 ต้องมีคนล็อกอินเข้า Windows ก่อน ระบบถึงจะเปิด
 Tailscale เป็น Windows service เปิดเองอยู่แล้ว และ Funnel (`--bg`) จำค่าไว้
 
+## IP ออฟฟิศเปลี่ยน → อัปเดต Atlas เอง
+
+IP สาธารณะของออฟฟิศเปลี่ยนได้ (มักหลังรีสตาร์ตเราเตอร์) ถ้า IP ไม่อยู่ใน Atlas access list backend จะต่อฐานไม่ได้
+(`Fatal startup error ... IP that isn't whitelisted` แล้ว pm2 รีสตาร์ตวน) — `update-atlas-ip.ps1` แก้ให้เอง:
+
+- ตรวจ IP (https://api.ipify.org) ถ้าเปลี่ยน → เพิ่ม IP ใหม่ใน Atlas (comment `office-auto`) แล้วลบ `office-auto` อันเก่า · รายการที่เพิ่มเองไม่แตะ
+- รันตอน log on (ใน `resurrect.cmd` ก่อน pm2) และทุก 15 นาที (Task Scheduler **SMLLineCRM Atlas IP update**)
+- log: `%USERPROFILE%\.pm2\atlas-ip.log` · IP ล่าสุด: `%USERPROFILE%\.pm2\atlas-ip.txt` · บังคับรัน: `powershell -ExecutionPolicy Bypass -File update-atlas-ip.ps1 -Force`
+
+ตั้งครั้งแรก: Atlas → Project → Access Manager → Applications → **Service Account** สิทธิ์ **Project Network Access Manager** อย่างเดียว
+(ไม่ต้องใส่ API access list — ถ้าใส่ IP ออฟฟิศ พอ IP เปลี่ยนสคริปต์ก็เรียก API ไม่ได้) แล้วใส่ค่าเองใน `deploy\office\.env` (ไม่ขึ้น git):
+```
+ATLAS_PROJECT_ID=
+ATLAS_CLIENT_ID=
+ATLAS_CLIENT_SECRET=
+```
+**secret ของ service account มีวันหมดอายุ** — หมดแล้วสคริปต์ขึ้น ERROR ใน log ต้องออก secret ใหม่มาใส่
+
+สร้าง task ใหม่ (PowerShell):
+```
+$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "D:\s-h_support-\deploy\office\update-atlas-ip.ps1"'
+$t = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15)
+Register-ScheduledTask -TaskName 'SMLLineCRM Atlas IP update' -Action $a -Trigger $t
+```
+
 ## ข้อจำกัด
 
 - เครื่องปิด/หลับ/ฝาพับ = ระบบหยุด และ**ข้อความช่วงนั้นหาย** (bill-hub ส่งต่อครั้งเดียว ไม่ส่งซ้ำ)
   → ตั้ง Power Options: ไม่ sleep เมื่อเสียบไฟ, ปิดฝาแล้วไม่ทำอะไร
-- **IP สาธารณะของออฟฟิศเปลี่ยนได้** (มักเปลี่ยนหลังรีสตาร์ตเราเตอร์) → backend ต่อ Atlas ไม่ได้ ขึ้น `Fatal startup error ... IP that isn't whitelisted` แล้ว pm2 รีสตาร์ตวนไป
-  แก้: Atlas → Network Access → เพิ่ม IP ใหม่ (ดูที่ https://api.ipify.org) · backend ต่อได้เองในรอบรีสตาร์ตถัดไป
+- IP เปลี่ยนระหว่างวัน: ระบบหยุดต่อฐานได้สูงสุด ~15 นาที จนสคริปต์รอบถัดไปอัปเดต
 - Atlas M0 ไม่มี backup อัตโนมัติ, จุได้ 512 MB
 - worker เปิดพอร์ต 3005 บน `0.0.0.0` (โค้ดไม่ให้ตั้ง host) — มี API key ป้องกัน และ Windows Firewall ควรบล็อกขาเข้า
 - Layer 2 AI agent (`smllinecrm-agent`) อยู่นอก repo นี้ — ไม่มีก็ได้ คิว Layer 2 แค่ค้างไว้
