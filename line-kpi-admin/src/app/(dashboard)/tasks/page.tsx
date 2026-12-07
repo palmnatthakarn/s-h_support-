@@ -94,6 +94,7 @@ function TaskBoard() {
     );
   }
 
+  const myDepartments = meta ? meta.departments.filter((d) => meta.me.departments.includes(d.code)) : [];
   const sorted = (list: TaskItem[]) => [...list].sort((a, b) =>
     PRIO_ORDER.indexOf(a.priority) - PRIO_ORDER.indexOf(b.priority) ||
     new Date(a.firstCustomerAt).getTime() - new Date(b.firstCustomerAt).getTime());
@@ -112,10 +113,22 @@ function TaskBoard() {
             </p>
           </div>
         </div>
-        <select className={field} value={department} onChange={(e) => setDepartment(e.target.value)} aria-label="ฝ่าย">
-          <option value="">ทุกฝ่าย</option>
-          {meta?.departments.map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
-        </select>
+        {/* ฝ่ายที่เห็น: ผู้ดูแลเลือกได้ทุกฝ่าย · คนอื่นเห็นเฉพาะฝ่ายที่ถูกกำหนดในตั้งค่าทีม (server กรองซ้ำ) */}
+        {meta && (meta.me.role === 'admin' ? (
+          <select className={field} value={department} onChange={(e) => setDepartment(e.target.value)} aria-label="ฝ่าย">
+            <option value="">ทุกฝ่าย</option>
+            {meta.departments.map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
+          </select>
+        ) : myDepartments.length > 1 ? (
+          <select className={field} value={department} onChange={(e) => setDepartment(e.target.value)} aria-label="ฝ่าย">
+            <option value="">ทุกฝ่ายของฉัน</option>
+            {myDepartments.map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
+          </select>
+        ) : myDepartments.length === 1 ? (
+          <span className="px-3 py-1.5 rounded-xl text-sm font-semibold bg-surface-container text-on-surface">
+            ฝ่าย {myDepartments[0].name}
+          </span>
+        ) : null)}
         <label className="flex items-center gap-1.5 text-sm text-on-surface whitespace-nowrap">
           <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> งานของฉัน
         </label>
