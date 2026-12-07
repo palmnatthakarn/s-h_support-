@@ -10,6 +10,8 @@ import { apiRouter } from './api/router';
 import { startScheduler } from './jobs/scheduler';
 import { config } from './config';
 import { seedSuperAdmin } from './models/AdminUser';
+import { seedDepartments } from './models/Department';
+import { seedIssueCategoryMaster, seedTaskCategories } from './models/IssueCategoryMaster';
 
 const app = express();
 
@@ -71,6 +73,11 @@ async function bootstrap(): Promise<void> {
 
   // Seed default superadmin user if not exists
   await seedSuperAdmin();
+
+  // Task board: departments with default SLA and IT-01…CS-06 categories (only adds what is missing)
+  await seedIssueCategoryMaster();
+  await seedDepartments();
+  await seedTaskCategories();
 
   // Warm up all caches before accepting traffic
   await Promise.all([

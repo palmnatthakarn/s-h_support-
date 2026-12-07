@@ -1,10 +1,14 @@
 import { Schema, model, Document } from 'mongoose';
+import { DEPARTMENTS, TASK_CATEGORIES, type Department } from '../types/tasks';
 
 export interface IIssueCategoryMaster extends Document {
   name: string;
   description?: string;
   keywords: string[];
   isActive: boolean;
+  /** Task board: department and code (e.g. IT-01). Optional — AI summaries ignore them. */
+  department?: Department;
+  code?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -15,6 +19,8 @@ const issueCategoryMasterSchema = new Schema<IIssueCategoryMaster>(
     description: { type: String },
     keywords: [{ type: String }],
     isActive: { type: Boolean, default: true },
+    department: { type: String, enum: DEPARTMENTS },
+    code: { type: String, trim: true },
   },
   { timestamps: true }
 );
@@ -45,4 +51,19 @@ export async function seedIssueCategoryMaster(): Promise<void> {
     SEED_CATEGORIES.map((c) => ({ ...c, isActive: true }))
   );
   console.log('[IssueCategoryMaster] Seeded', SEED_CATEGORIES.length, 'default categories');
+}
+
+/**
+ * Adds the task board categories (IT-01…CS-06). A category whose code already exists is left alone;
+ * one whose name already exists (e.g. "เข้าโปรแกรมไม่ได้") gets the code and department.
+ */
+export async function seedTaskCategories(): Promise<void> {
+  for (const c of TASK_CATEGORIES) {
+    if (await IssueCategoryMaster.exists({ code: c.code })) continue;
+    await IssueCategoryMaster.updateOne(
+      { name: c.name },
+      { $set: { code: c.code, department: c.department }, $setOnInsert: { keywords: [], isActive: true } },
+      { upsert: true }
+    );
+  }
 }

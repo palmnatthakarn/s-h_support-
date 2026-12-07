@@ -16,6 +16,7 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/settings': 'settings',
   '/users': 'users',
   '/permission-groups': 'permission-groups',
+  '/tasks': 'tasks',
 };
 
 export async function middleware(req: NextRequest) {

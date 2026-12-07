@@ -249,12 +249,13 @@ export type PermissionKey =
   | 'conversations'
   | 'settings'
   | 'users'
-  | 'permission-groups';
+  | 'permission-groups'
+  | 'tasks';
 
 export const ALL_PERMISSION_KEYS: PermissionKey[] = [
   'dashboard', 'monitor', 'auto-resolve', 'groups', 'oas', 'employees',
   'summaries', 'issue-categories', 'conversations', 'settings',
-  'users', 'permission-groups',
+  'users', 'permission-groups', 'tasks',
 ];
 
 export const PERMISSION_LABELS: Record<PermissionKey, string> = {
@@ -269,6 +270,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   'conversations': 'บทสนทนา',
   'settings': 'ตั้งค่าระบบ',
   'users': 'ผู้ใช้งาน',
+  'tasks': 'บอร์ดงาน',
   'permission-groups': 'กลุ่มสิทธิ์',
 };
 

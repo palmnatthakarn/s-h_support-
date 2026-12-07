@@ -303,3 +303,42 @@ export const autoResolveApi = {
       body: JSON.stringify({ mode }),
     }),
 };
+
+// ---- Task board ----
+const tq = (p: Record<string, string | undefined>) => {
+  const q = new URLSearchParams();
+  Object.entries(p).forEach(([k, v]) => { if (v) q.set(k, v); });
+  const s = q.toString();
+  return s ? `?${s}` : '';
+};
+const post = (path: string, body: unknown) =>
+  apiFetch<{ ok: boolean }>(`${P}/tasks/${path}`, { method: 'POST', body: JSON.stringify(body) });
+
+export const tasksApi = {
+  meta: () => apiFetch<import('@/lib/tasks').TaskMeta>(`${P}/tasks/meta`),
+  list: (f: { department?: string; scope?: 'open' | 'all'; mine?: boolean; q?: string }) =>
+    apiFetch<import('@/lib/tasks').TaskItem[]>(
+      `${P}/tasks${tq({ department: f.department, scope: f.scope, mine: f.mine ? '1' : undefined, q: f.q })}`
+    ),
+  get: (id: string) => apiFetch<import('@/lib/tasks').TaskDetail>(`${P}/tasks/${id}`),
+  create: (body: {
+    department: string; title: string; description?: string; categoryCode?: string;
+    priority?: string; messageIds?: string[]; ownerId?: string;
+  }) => apiFetch<{ id: string; no: number }>(`${P}/tasks`, { method: 'POST', body: JSON.stringify(body) }),
+  edit: (id: string, body: { title?: string; description?: string; categoryCode?: string; priority?: string; version: number }) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  claim: (id: string) => post(`${id}/claim`, {}),
+  assign: (id: string, userId: string, version: number) => post(`${id}/assign`, { userId, version }),
+  transition: (id: string, to: import('@/lib/tasks').TaskStatus, version: number, reason?: string) =>
+    post(`${id}/transition`, { to, version, reason }),
+  close: (id: string, note: string, version: number) => post(`${id}/close`, { note, version }),
+  reopen: (id: string, reason: string, version: number) => post(`${id}/reopen`, { reason, version }),
+  transfer: (id: string, department: string, reason: string, version: number) => post(`${id}/transfer`, { department, reason, version }),
+  cancel: (id: string, reason: string, version: number) => post(`${id}/cancel`, { reason, version }),
+  note: (id: string, note: string) => post(`${id}/notes`, { note }),
+  team: () => apiFetch<import('@/lib/tasks').TeamData>(`${P}/tasks/team`),
+  saveTeamUser: (userId: string, body: { role?: string; departments?: string[]; employeeId?: string }) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/team/${userId}`, { method: 'PUT', body: JSON.stringify(body) }),
+  saveDepartment: (code: string, body: { name?: string; acceptMin?: number; responseMin?: number; resolveMin?: number }) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/departments/${code}`, { method: 'PUT', body: JSON.stringify(body) }),
+};
