@@ -204,6 +204,7 @@ function TaskBoard() {
                         </div>
                         <h3 className="text-sm font-semibold text-on-surface break-words">{t.title}</h3>
                         {t.customerGroupId?.name && <p className="text-xs text-on-surface-variant truncate">{t.customerGroupId.name}</p>}
+                        {t.source === 'sheet' && <p className="text-xs text-emerald-700 truncate">📄 ชีต {t.sourceRef}</p>}
                         <div className="flex items-center justify-between gap-2">
                           <StatusPill s={t.status} />
                           <span className="text-xs text-on-surface-variant truncate">{t.ownerId?.displayName ?? 'ยังไม่มีคนรับ'}</span>

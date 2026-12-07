@@ -81,6 +81,7 @@ export function TaskDrawer({ id, meta, onClose, onChanged, toast }: {
             <span className="font-bold">#{t.no}</span>
             <DeptPill d={t.department} />
             {t.customerGroupId?.name && <span className="truncate">{t.customerGroupId.name}</span>}
+            {t.source === 'sheet' && <span className="truncate rounded-full bg-emerald-500/10 text-emerald-700 px-2 py-0.5">📄 ชีต {t.sourceRef}</span>}
           </div>
           <h2 className="text-lg font-bold text-on-surface mt-1 break-words">{t.title}</h2>
         </div>

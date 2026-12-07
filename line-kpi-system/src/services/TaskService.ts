@@ -172,7 +172,10 @@ async function nextTaskNo(): Promise<number> {
   return nextSeq('task');
 }
 
-export async function createTask(a: Actor, input: CreateInput, now = new Date()) {
+/** Set only by the server (never from a request body) */
+export interface TaskOrigin { source: 'sheet'; sourceRef: string }
+
+export async function createTask(a: Actor, input: CreateInput, now = new Date(), origin?: TaskOrigin) {
   if (a.role === 'viewer') throw new HttpError(403, 'ผู้ดูอย่างเดียวสร้างงานไม่ได้');
   const dept = input.department;
   if (!isDepartment(dept)) throw new HttpError(400, 'เลือกฝ่าย');
@@ -218,10 +221,13 @@ export async function createTask(a: Actor, input: CreateInput, now = new Date())
     assignedAt: owner ? now : null,
     customerGroupId,
     messageIds,
+    ...(origin ? { source: origin.source, sourceRef: text(origin.sourceRef, 200) } : {}),
     createdBy: new Types.ObjectId(a.id),
     firstCustomerAt,
   });
-  await logEvent(t._id as Types.ObjectId, a, 'create', '', 'NEW', { department: dept, messages: messageIds.length }, now);
+  await logEvent(t._id as Types.ObjectId, a, 'create', '', 'NEW', {
+    department: dept, messages: messageIds.length, ...(origin ? { source: origin.source, sourceRef: origin.sourceRef } : {}),
+  }, now);
   if (owner) {
     if (owner.id === a.id) await logEvent(t._id as Types.ObjectId, a, 'claim', 'NEW', 'ASSIGNED', {}, now);
     else await logEvent(t._id as Types.ObjectId, a, 'assign', 'NEW', 'ASSIGNED', { owner: owner.name, ownerId: owner.id }, now);

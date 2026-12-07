@@ -356,4 +356,14 @@ export const tasksApi = {
   triageRun: () => apiFetch<import('@/lib/tasks').TriageRun>(`${P}/tasks/triage/run`, { method: 'POST', body: '{}' }),
   testNotify: (department: string) =>
     apiFetch<{ ok: boolean }>(`${P}/tasks/triage/test-notify`, { method: 'POST', body: JSON.stringify({ department }) }),
+  // Google Sheets (task 041)
+  sheets: () => apiFetch<import('@/lib/tasks').SheetsData>(`${P}/tasks/sheets`),
+  saveSheetsSettings: (webhookBaseUrl: string) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/sheets/settings`, { method: 'PUT', body: JSON.stringify({ webhookBaseUrl }) }),
+  addSheet: (body: { name: string; defaultDepartment: string }) =>
+    apiFetch<{ source: import('@/lib/tasks').SheetSourceInfo; token: string }>(`${P}/tasks/sheets`, { method: 'POST', body: JSON.stringify(body) }),
+  saveSheet: (id: string, body: Partial<Pick<import('@/lib/tasks').SheetSourceInfo, 'name' | 'enabled' | 'columns' | 'useAi' | 'defaultDepartment'>>) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/sheets/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  newSheetToken: (id: string) => apiFetch<{ token: string }>(`${P}/tasks/sheets/${id}/token`, { method: 'POST', body: '{}' }),
+  deleteSheet: (id: string) => apiFetch<{ ok: boolean }>(`${P}/tasks/sheets/${id}`, { method: 'DELETE' }),
 };

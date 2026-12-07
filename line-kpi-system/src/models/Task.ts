@@ -14,6 +14,10 @@ export interface ITask extends Document {
   /** LINE group the evidence messages came from (null for a task created without messages) */
   customerGroupId: Types.ObjectId | null;
   messageIds: Types.ObjectId[];
+  /** Where the task came from: '' = made on the board or from chat, 'sheet' = a Google Sheet row (task 041) */
+  source: '' | 'sheet';
+  /** e.g. "แจ้งงานหน้าร้าน แถว 12" */
+  sourceRef: string;
   waitReason: string;
   resolutionNote: string;
   createdBy: Types.ObjectId;
@@ -42,6 +46,8 @@ const taskSchema = new Schema<ITask>(
     ownerId: { type: Schema.Types.ObjectId, ref: 'AdminUser', default: null },
     customerGroupId: { type: Schema.Types.ObjectId, ref: 'CustomerGroup', default: null },
     messageIds: [{ type: Schema.Types.ObjectId, ref: 'Message' }],
+    source: { type: String, enum: ['', 'sheet'], default: '' },
+    sourceRef: { type: String, default: '', maxlength: 200 },
     waitReason: { type: String, default: '' },
     resolutionNote: { type: String, default: '' },
     createdBy: { type: Schema.Types.ObjectId, ref: 'AdminUser', required: true },

@@ -22,7 +22,7 @@ import {
 } from '../models/TriageSuggestion';
 import { OPEN_STATUSES, PRIORITIES, isDepartment, type Department as DeptCode, type Priority } from '../types/tasks';
 import { aiRouter } from './ai/AiRouter';
-import { pushTextToGroup } from './LinePush';
+import { pushDepartmentAlerts } from './DepartmentAlerts';
 import { appendMessages, createTask, type Actor } from './TaskService';
 
 const MAX_PER_RUN = 20;
@@ -178,10 +178,10 @@ export function parseItems(raw: string, categories: Category[], openTasks: OpenT
 let running = false;
 
 /** The AI actor: acts as admin, recorded as the superadmin account with the name "AI คัดแยก" */
-async function aiActor(): Promise<Actor> {
+export async function aiActor(name = AI_NAME): Promise<Actor> {
   const sa = await AdminUser.findOne({ isSuperAdmin: true }).select('_id').lean();
   if (!sa) throw new Error('ไม่พบบัญชี superadmin');
-  return { id: String(sa._id), name: AI_NAME, role: 'admin', departments: [] };
+  return { id: String(sa._id), name, role: 'admin', departments: [] };
 }
 
 interface Alert { department: DeptCode; text: string; suggestionId: Types.ObjectId }
@@ -224,7 +224,7 @@ export async function runTriage(opts: { force?: boolean } = {}, now = new Date()
       alerts.push(...r.alerts);
     }
 
-    sum.alerts = await sendAlerts(alerts, departments, s);
+    sum.alerts = await sendAlerts(alerts, s);
     sum.note = `ตรวจ ${sum.checked} · รอคัดแยก ${sum.pending} · สร้างงาน ${sum.created} · ต่อท้าย ${sum.appended} · ไม่ใช่งาน ${sum.skipped} · ผิดพลาด ${sum.failed}`;
     await getTriageSettings().then((x) => x.updateOne({ lastRunAt: now, lastRunNote: sum.note }));
     return sum;
@@ -346,22 +346,11 @@ async function triageOne(
 }
 
 /** One push per department with a staff group; marks the suggestions as notified. */
-async function sendAlerts(alerts: Alert[], departments: { code: DeptCode; name: string; notifyGroupId?: Types.ObjectId | null }[], s: ITriageSettings): Promise<number> {
-  let sent = 0;
-  for (const d of departments) {
-    const mine = alerts.filter((a) => a.department === d.code);
-    if (!mine.length || !d.notifyGroupId) continue;
-    const link = s.appBaseUrl ? `\n${s.appBaseUrl.replace(/\/+$/, '')}/tasks` : '';
-    const text = `🔔 งานเข้าฝ่าย${d.name} ${mine.length} รายการ\n${mine.map((a) => `• ${a.text}`).join('\n')}${link}`;
-    try {
-      await pushTextToGroup(d.notifyGroupId, text);
-      await TriageSuggestion.updateMany({ _id: { $in: mine.map((a) => a.suggestionId) } }, { $set: { notifiedAt: new Date() } });
-      sent++;
-    } catch (e) {
-      console.warn(`[Triage] LINE push to ${d.code} failed:`, e instanceof Error ? e.message : e);
-    }
-  }
-  return sent;
+async function sendAlerts(alerts: Alert[], s: ITriageSettings): Promise<number> {
+  const sent = await pushDepartmentAlerts(alerts, { appBaseUrl: s.appBaseUrl });
+  const ids = alerts.filter((a) => sent.has(a.department)).map((a) => a.suggestionId);
+  if (ids.length) await TriageSuggestion.updateMany({ _id: { $in: ids } }, { $set: { notifiedAt: new Date() } });
+  return sent.size;
 }
 
 // ---------- scheduler ----------

@@ -6,9 +6,11 @@ import { masterIdCache } from './services/MasterIdCache';
 import { oaRegistry } from './services/OaRegistry';
 import { groupRegistry } from './services/GroupRegistry';
 import { webhookRouter } from './webhook/router';
+import { sheetRouter } from './webhook/sheetRouter';
 import { apiRouter } from './api/router';
 import { startScheduler } from './jobs/scheduler';
 import { startTriageLoop } from './services/TriageService';
+import { startSheetAlertLoop } from './services/SheetIntakeService';
 import { config } from './config';
 import { seedSuperAdmin } from './models/AdminUser';
 import { seedDepartments } from './models/Department';
@@ -35,6 +37,9 @@ app.get('/health', (_req: Request, res: Response) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+// Google Sheet rows (task 041): secret per source, checked inside — must come before /webhook/:channelId
+app.use('/webhook/sheets', sheetRouter);
 
 // LINE webhook routes (signature-verified, no API key auth)
 app.use('/webhook', webhookRouter);
@@ -89,6 +94,7 @@ async function bootstrap(): Promise<void> {
 
   startScheduler();
   startTriageLoop();
+  startSheetAlertLoop();
 
   app.listen(config.port, () => {
     console.log(`[App] LINE KPI System running on port ${config.port}`);

@@ -8,6 +8,7 @@ import {
   DEPARTMENTS, ROLE_LABEL, TASK_ROLES, when, type DepartmentInfo, type TeamData, type TeamUser, type TriageSettings, type TriageStats,
 } from '@/lib/tasks';
 import { Btn, field } from '@/components/tasks/ui';
+import { SheetPanel } from '@/components/tasks/SheetPanel';
 
 /** Task board team settings: each user's role and departments, link to LINE employee, and department SLA. */
 export default function TaskTeamPage() {
@@ -67,6 +68,8 @@ export default function TaskTeamPage() {
       </section>
 
       <TriagePanel departments={departments} flash={flash} onError={setError} onDeptSaved={load} />
+
+      <SheetPanel departments={departments} flash={flash} onError={setError} />
     </div>
   );
 }

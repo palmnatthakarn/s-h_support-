@@ -59,6 +59,9 @@ export interface TaskItem {
   ownerId: Ref | null;
   customerGroupId: Ref | null;
   messageIds: string[];
+  /** 'sheet' = made from a Google Sheet row (task 041) */
+  source?: '' | 'sheet';
+  sourceRef?: string;
   waitReason: string;
   resolutionNote: string;
   createdBy: Ref | null;
@@ -185,6 +188,37 @@ export function slaOf(t: TaskItem, departments: DepartmentInfo[], now: number): 
   if (left < 0) return { level: 'late', label: `เกินเวลา${what} ${dur(-left)}` };
   return { level: waiting >= limit * 60000 * 0.75 ? 'warn' : 'ok', label: `เหลือเวลา${what} ${dur(left)}` };
 }
+
+// ---------- งานจาก Google Sheets (task 041) ----------
+export type SheetColumnKey = 'title' | 'detail' | 'requester' | 'department' | 'priority';
+export interface SheetSourceInfo {
+  id: string;
+  name: string;
+  enabled: boolean;
+  tokenHint: string;
+  columns: Record<SheetColumnKey, string>;
+  useAi: boolean;
+  defaultDepartment: Department;
+  lastHeaders: string[];
+  lastReceivedAt: string | null;
+  createdAt: string;
+}
+export interface SheetIntakeRow {
+  id: string;
+  sourceId: string;
+  rowNumber: number | null;
+  status: 'processing' | 'created' | 'failed';
+  taskId: string;
+  taskNo: number | null;
+  department: Department | null;
+  departmentFrom: 'column' | 'ai' | 'default' | null;
+  title: string;
+  requester: string;
+  error: string;
+  notifiedAt: string | null;
+  createdAt: string;
+}
+export interface SheetsData { webhookBaseUrl: string; sources: SheetSourceInfo[]; recent: SheetIntakeRow[] }
 
 export const deptName = (departments: DepartmentInfo[], code: string) => departments.find((d) => d.code === code)?.name ?? code;
 export const categoryName = (categories: CategoryInfo[], code: string) =>

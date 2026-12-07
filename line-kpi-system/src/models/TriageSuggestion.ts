@@ -107,6 +107,8 @@ export interface ITriageSettings extends Document<string> {
   autoConfidence: number;
   /** Base URL of the admin site for links in LINE alerts ('' = no link) */
   appBaseUrl: string;
+  /** Public https base the Google Sheet script calls (task 041), e.g. the Funnel URL */
+  webhookBaseUrl: string;
   /** Last run, for the settings page */
   lastRunAt: Date | null;
   lastRunNote: string;
@@ -120,6 +122,7 @@ const settingsSchema = new Schema<ITriageSettings>(
     quietMinutes: { type: Number, default: 2, min: 1, max: 60 },
     autoConfidence: { type: Number, default: 0.7, min: 0.5, max: 1 },
     appBaseUrl: { type: String, default: '' },
+    webhookBaseUrl: { type: String, default: '' },
     lastRunAt: { type: Date, default: null },
     lastRunNote: { type: String, default: '' },
   },

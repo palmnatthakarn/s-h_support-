@@ -5,6 +5,7 @@ import { Department } from '../../models/Department';
 import { CustomerGroup } from '../../models/CustomerGroup';
 import { Employee } from '../../models/Employee';
 import { triageRoutes } from './triageRoutes';
+import { sheetRoutes } from './sheetRoutes';
 import { IssueCategoryMaster } from '../../models/IssueCategoryMaster';
 import {
   HttpError, addNote, assignTask, cancelTask, claimTask, closeTask, createTask, editTask, getTask, listTasks,
@@ -133,6 +134,8 @@ router.put('/departments/:code', async (req: Request, res: Response) => {
 
 // AI triage inbox + settings (task 040)
 router.use('/triage', triageRoutes);
+// Google Sheet sources (task 041)
+router.use('/sheets', sheetRoutes);
 
 // ---- Tasks ----
 
