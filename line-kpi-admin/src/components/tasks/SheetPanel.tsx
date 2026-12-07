@@ -18,13 +18,12 @@ const COLUMN_LABEL: Record<SheetColumnKey, string> = {
 const FROM_LABEL = { column: 'จากคอลัมน์', ai: 'AI เลือก', default: 'ฝ่ายตั้งต้น' } as const;
 
 /** Apps Script the user pastes into the sheet (Extensions → Apps Script). The secret is pasted by the user. */
-export function appsScript(url: string, token: string): string {
+export function appsScript(url: string, token: string, gid: number | null): string {
   return `// ส่งแถวใหม่ในชีตนี้ไปเป็นงานในบอร์ดงาน (SMLLineCRM)
 // วิธีติดตั้ง: วางทั้งหมดนี้แทนโค้ดเดิม → บันทึก → เลือกฟังก์ชัน setup → กด Run → อนุญาตสิทธิ์
-// แก้ SHEET_NAME ถ้าแท็บที่รับงานไม่ใช่แท็บแรก
 const WEBHOOK_URL = '${url}';
 const TOKEN = '${token || 'วางรหัสลับที่นี่'}';
-const SHEET_NAME = '';           // ชื่อแท็บที่รับงาน (ว่าง = แท็บแรก)
+const SHEET_GID = ${gid ?? 'null'};  // รับงานเฉพาะแท็บนี้ (gid ในลิงก์ของแท็บ)
 const STATUS_HEADER = 'เลขงาน';  // สคริปต์เขียนเลขงานกลับในคอลัมน์นี้ แถวที่มี #เลข แล้วจะไม่ถูกส่งซ้ำ
 
 function setup() {
@@ -36,7 +35,9 @@ function setup() {
 }
 
 // มีคนส่ง Google Form: แถวครบแล้ว ส่งทันที
-function onFormSubmitSend(e) { sendRows_(e && e.range ? e.range.getRow() : 0); }
+function onFormSubmitSend(e) {
+  if (e && e.range && (SHEET_GID === null || e.range.getSheet().getSheetId() === SHEET_GID)) sendRows_(e.range.getRow());
+}
 
 // ทุก 1 นาที: แถวที่พิมพ์เองจะถูกส่งเมื่อไม่มีการแก้ 1 รอบ และแถวที่ส่งไม่สำเร็จจะลองใหม่
 function sendPendingRows() { sendRows_(0); }
@@ -46,8 +47,9 @@ function sendRows_(onlyRow) {
   if (!lock.tryLock(30000)) return;
   try {
     const ss = SpreadsheetApp.getActive();
-    const sh = SHEET_NAME ? ss.getSheetByName(SHEET_NAME) : ss.getSheets()[0];
-    if (!sh) throw new Error('ไม่พบแท็บ ' + SHEET_NAME);
+    const sh = SHEET_GID === null ? ss.getSheets()[0]
+      : ss.getSheets().filter(function (s) { return s.getSheetId() === SHEET_GID; })[0];
+    if (!sh) throw new Error('ไม่พบแท็บ gid=' + SHEET_GID + ' (แท็บที่มี: ' + ss.getSheets().map(function (s) { return s.getName() + '=' + s.getSheetId(); }).join(', ') + ')');
     const data = sh.getDataRange().getDisplayValues();
     if (data.length < 2) return;
     const headers = data[0].map(function (h) { return String(h).trim(); });
@@ -95,7 +97,7 @@ export function SheetPanel({ departments, flash, onError }: {
   const [data, setData] = useState<SheetsData | null>(null);
   const [base, setBase] = useState('');
   const [busy, setBusy] = useState(false);
-  const [add, setAdd] = useState({ name: '', defaultDepartment: 'CS' as Department });
+  const [add, setAdd] = useState({ name: '', defaultDepartment: 'CS' as Department, sheetUrl: '' });
   /** secret just made, shown once: { sourceId, token } */
   const [fresh, setFresh] = useState<{ id: string; token: string } | null>(null);
 
@@ -144,6 +146,8 @@ export function SheetPanel({ departments, flash, onError }: {
           <div className="rounded-2xl px-4 py-3 border border-dashed border-surface-container-high flex flex-wrap items-center gap-2">
             <input className={`${field} flex-1 min-w-[12rem]`} placeholder="ชื่อชีต เช่น แจ้งงานหน้าร้าน" value={add.name} maxLength={60}
               onChange={(e) => setAdd({ ...add, name: e.target.value })} />
+            <input className={`${field} flex-1 min-w-[16rem]`} placeholder="ลิงก์แท็บที่รับงาน (…/edit#gid=…)" value={add.sheetUrl}
+              onChange={(e) => setAdd({ ...add, sheetUrl: e.target.value })} />
             <label className="flex items-center gap-1.5 text-sm">
               <span className="text-xs text-on-surface-variant">ฝ่ายตั้งต้น</span>
               <select className={field} value={add.defaultDepartment} onChange={(e) => setAdd({ ...add, defaultDepartment: e.target.value as Department })}>
@@ -151,9 +155,9 @@ export function SheetPanel({ departments, flash, onError }: {
               </select>
             </label>
             <Btn kind="primary" disabled={busy || !add.name.trim()} onClick={() => wrap(async () => {
-              const r = await tasksApi.addSheet({ name: add.name.trim(), defaultDepartment: add.defaultDepartment });
+              const r = await tasksApi.addSheet({ name: add.name.trim(), defaultDepartment: add.defaultDepartment, sheetUrl: add.sheetUrl.trim() });
               setFresh({ id: r.source.id, token: r.token });
-              setAdd({ name: '', defaultDepartment: add.defaultDepartment });
+              setAdd({ name: '', defaultDepartment: add.defaultDepartment, sheetUrl: '' });
             }, 'เพิ่มแหล่งชีตแล้ว')}>เพิ่มชีต</Btn>
           </div>
 
@@ -196,15 +200,15 @@ function SourceCard({ s, base, busy, departments, token, save, newToken, remove 
   s: SheetSourceInfo; base: string; busy: boolean; departments: DepartmentInfo[]; token: string;
   save: (body: Partial<SheetSourceInfo>) => void; newToken: () => void; remove: () => void;
 }) {
-  const [v, setV] = useState({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, columns: { ...s.columns } });
+  const [v, setV] = useState({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, columns: { ...s.columns } });
   useEffect(() => {
-    setV({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, columns: { ...s.columns } });
+    setV({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, columns: { ...s.columns } });
   }, [s]);
   const [copied, setCopied] = useState('');
-  const dirty = v.name !== s.name || v.enabled !== s.enabled || v.useAi !== s.useAi || v.defaultDepartment !== s.defaultDepartment
+  const dirty = v.name !== s.name || v.enabled !== s.enabled || v.useAi !== s.useAi || v.defaultDepartment !== s.defaultDepartment || v.sheetUrl !== s.sheetUrl
     || (Object.keys(COLUMN_LABEL) as SheetColumnKey[]).some((k) => v.columns[k] !== s.columns[k]);
   const url = base ? `${base}/webhook/sheets/${s.id}` : '';
-  const script = appsScript(url || 'ตั้งที่อยู่สาธารณะด้านบนก่อน', token);
+  const script = appsScript(url || 'ตั้งที่อยู่สาธารณะด้านบนก่อน', token, s.sheetGid);
   const listId = `heads-${s.id}`;
 
   async function copy(text: string, what: string) {
@@ -230,6 +234,13 @@ function SourceCard({ s, base, busy, departments, token, save, newToken, remove 
           </select>
         </label>
       </div>
+
+      <label className="flex flex-wrap items-center gap-1.5 text-sm">
+        <span className="text-xs text-on-surface-variant">แท็บที่รับงาน{s.sheetGid !== null ? ` (gid ${s.sheetGid})` : ' (ทุกแท็บ — ควรใส่)'}</span>
+        <input className={`${field} flex-1 min-w-[16rem]`} placeholder="https://docs.google.com/spreadsheets/d/…/edit#gid=…" value={v.sheetUrl}
+          onChange={(e) => setV({ ...v, sheetUrl: e.target.value })} />
+        {s.sheetUrl && <a className="text-xs text-primary" href={s.sheetUrl} target="_blank" rel="noreferrer">เปิดชีต</a>}
+      </label>
 
       <div>
         <p className="text-xs text-on-surface-variant mb-1">

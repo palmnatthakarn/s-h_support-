@@ -23,12 +23,12 @@ const COLUMN_KEYS = ['title', 'detail', 'requester', 'department', 'priority'] a
 function view(s: unknown) {
   const x = s as unknown as {
     _id: unknown; name: string; enabled: boolean; tokenHint: string; columns: Record<string, string>;
-    useAi: boolean; defaultDepartment: string; lastHeaders: string[]; lastReceivedAt: Date | null; createdAt: Date;
+    useAi: boolean; defaultDepartment: string; sheetUrl: string; sheetGid: number | null; lastHeaders: string[]; lastReceivedAt: Date | null; createdAt: Date;
   };
   return {
     id: String(x._id), name: x.name, enabled: x.enabled, tokenHint: x.tokenHint,
     columns: Object.fromEntries(COLUMN_KEYS.map((k) => [k, x.columns?.[k] ?? ''])),
-    useAi: x.useAi, defaultDepartment: x.defaultDepartment, lastHeaders: x.lastHeaders ?? [],
+    useAi: x.useAi, defaultDepartment: x.defaultDepartment, sheetUrl: x.sheetUrl ?? '', sheetGid: x.sheetGid ?? null, lastHeaders: x.lastHeaders ?? [],
     lastReceivedAt: x.lastReceivedAt, createdAt: x.createdAt,
   };
 }
@@ -46,6 +46,16 @@ function fields(b: Record<string, unknown>): Record<string, unknown> {
   if (b.defaultDepartment !== undefined) {
     if (!isDepartment(b.defaultDepartment)) throw new HttpError(400, 'ฝ่ายตั้งต้นไม่ถูกต้อง');
     set.defaultDepartment = b.defaultDepartment;
+  }
+  if (b.sheetUrl !== undefined) {
+    const u = String(b.sheetUrl).trim().slice(0, 300);
+    if (!u) { set.sheetUrl = ''; set.sheetGid = null; } else {
+      if (!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(u)) throw new HttpError(400, 'ลิงก์ต้องเป็นลิงก์ Google Sheets (https://docs.google.com/spreadsheets/d/…)');
+      const gid = /[#&?]gid=(\d+)/.exec(u);
+      if (!gid) throw new HttpError(400, 'ลิงก์ต้องมี gid=… ของแท็บ (เปิดแท็บนั้นแล้วคัดลอกลิงก์จากแถบที่อยู่)');
+      set.sheetUrl = u;
+      set.sheetGid = Number(gid[1]);
+    }
   }
   if (b.columns !== undefined) {
     if (!b.columns || typeof b.columns !== 'object') throw new HttpError(400, 'การจับคู่คอลัมน์ไม่ถูกต้อง');

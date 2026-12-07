@@ -21,6 +21,10 @@ export interface ISheetSource extends Document {
   /** last 4 characters of the secret, so people can tell which one is in the script */
   tokenHint: string;
   columns: SheetColumns;
+  /** Link to the one tab this source accepts (…/edit#gid=N); '' = any tab */
+  sheetUrl: string;
+  /** gid of that tab: rows from other tabs are refused */
+  sheetGid: number | null;
   /** When the department column is empty or unknown: ask AI first */
   useAi: boolean;
   /** Used when there is no department column value and AI is off, failed or unsure */
@@ -45,6 +49,8 @@ const sheetSourceSchema = new Schema<ISheetSource>(
       department: { type: String, default: '' },
       priority: { type: String, default: '' },
     },
+    sheetUrl: { type: String, default: '' },
+    sheetGid: { type: Number, default: null },
     useAi: { type: Boolean, default: true },
     defaultDepartment: { type: String, enum: DEPARTMENTS, default: 'CS' },
     lastHeaders: { type: [String], default: [] },

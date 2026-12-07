@@ -199,6 +199,8 @@ export interface SheetSourceInfo {
   columns: Record<SheetColumnKey, string>;
   useAi: boolean;
   defaultDepartment: Department;
+  sheetUrl: string;
+  sheetGid: number | null;
   lastHeaders: string[];
   lastReceivedAt: string | null;
   createdAt: string;

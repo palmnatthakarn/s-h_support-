@@ -121,6 +121,10 @@ export interface IntakeResult { no: number; department: DeptCode; duplicate: boo
 export async function receiveRow(source: ISheetSource, body: { rowKey?: unknown; rowNumber?: unknown; row?: unknown }): Promise<IntakeResult> {
   const rowKey = String(body.rowKey ?? '').trim().slice(0, 200);
   if (!rowKey) throw new HttpError(400, 'ต้องมี rowKey');
+  // Only the tab this source is linked to (the script puts the tab's gid in front of the key)
+  if (source.sheetGid !== null && source.sheetGid !== undefined && !rowKey.startsWith(`${source.sheetGid}:`)) {
+    throw new HttpError(400, 'แถวนี้ไม่ได้มาจากแท็บที่เชื่อมไว้');
+  }
   const row = cleanRow(body.row);
   const rn = Number(body.rowNumber);
   const rowNumber = Number.isInteger(rn) && rn > 0 ? rn : null;
