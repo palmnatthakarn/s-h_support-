@@ -42,12 +42,23 @@ LINE → bill-hub (Cloudflare) ──ส่งต่อ body+ลายเซ็�
 
 ## เปิดเองหลังรีสตาร์ตเครื่อง
 
-`pm2 save` แล้วตั้ง Task Scheduler: เมื่อ log on → `npx --prefix D:\s-h_support-\deploy\office pm2 resurrect`
+`npm start` สั่ง `pm2 save` ให้แล้ว · Task Scheduler ชื่อ **SMLLineCRM pm2 resurrect** (เมื่อ log on, หน่วง 30 วิ) เรียก `deploy\office\resurrect.cmd`
+สร้างใหม่ (PowerShell):
+```
+$a = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c "D:\s-h_support-\deploy\office\resurrect.cmd"'
+$t = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME; $t.Delay = 'PT30S'
+Register-ScheduledTask -TaskName 'SMLLineCRM pm2 resurrect' -Action $a -Trigger $t
+```
+log ของการเปิดเอง: `%USERPROFILE%\.pm2\resurrect.log`
+ต้องมีคนล็อกอินเข้า Windows ก่อน ระบบถึงจะเปิด
 Tailscale เป็น Windows service เปิดเองอยู่แล้ว และ Funnel (`--bg`) จำค่าไว้
 
 ## ข้อจำกัด
 
 - เครื่องปิด/หลับ/ฝาพับ = ระบบหยุด และ**ข้อความช่วงนั้นหาย** (bill-hub ส่งต่อครั้งเดียว ไม่ส่งซ้ำ)
   → ตั้ง Power Options: ไม่ sleep เมื่อเสียบไฟ, ปิดฝาแล้วไม่ทำอะไร
+- **IP สาธารณะของออฟฟิศเปลี่ยนได้** (มักเปลี่ยนหลังรีสตาร์ตเราเตอร์) → backend ต่อ Atlas ไม่ได้ ขึ้น `Fatal startup error ... IP that isn't whitelisted` แล้ว pm2 รีสตาร์ตวนไป
+  แก้: Atlas → Network Access → เพิ่ม IP ใหม่ (ดูที่ https://api.ipify.org) · backend ต่อได้เองในรอบรีสตาร์ตถัดไป
 - Atlas M0 ไม่มี backup อัตโนมัติ, จุได้ 512 MB
+- worker เปิดพอร์ต 3005 บน `0.0.0.0` (โค้ดไม่ให้ตั้ง host) — มี API key ป้องกัน และ Windows Firewall ควรบล็อกขาเข้า
 - Layer 2 AI agent (`smllinecrm-agent`) อยู่นอก repo นี้ — ไม่มีก็ได้ คิว Layer 2 แค่ค้างไว้
