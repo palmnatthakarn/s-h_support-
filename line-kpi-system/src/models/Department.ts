@@ -1,4 +1,4 @@
-import { Schema, model, Document } from 'mongoose';
+import { Schema, model, Document, Types } from 'mongoose';
 import { DEPARTMENTS, DEFAULT_DEPARTMENTS, type Department as DepartmentCode } from '../types/tasks';
 
 /** A support department and its SLA in minutes (task board). */
@@ -8,6 +8,8 @@ export interface IDepartment extends Document {
   acceptMin: number;
   responseMin: number;
   resolveMin: number;
+  /** LINE group of this department's staff: new-task alerts are pushed here (never triaged itself) */
+  notifyGroupId: Types.ObjectId | null;
   updatedAt: Date;
 }
 
@@ -18,6 +20,7 @@ const departmentSchema = new Schema<IDepartment>(
     acceptMin: { type: Number, required: true, min: 1 },
     responseMin: { type: Number, required: true, min: 1 },
     resolveMin: { type: Number, required: true, min: 1 },
+    notifyGroupId: { type: Schema.Types.ObjectId, ref: 'CustomerGroup', default: null },
   },
   { timestamps: true }
 );

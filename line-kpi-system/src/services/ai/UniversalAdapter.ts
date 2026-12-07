@@ -2,6 +2,8 @@ import axios from 'axios';
 import {
   AiAdapter,
   AdapterConfig,
+  CompleteOptions,
+  CompleteResult,
   DailyConversationAnalysisParams,
 } from './AiAdapter';
 import { AiAuthType } from './knownProviders';
@@ -76,13 +78,19 @@ export class UniversalAdapter implements AiAdapter {
     return choices?.[0]?.message?.content ?? '[]';
   }
 
-  private async chat(userMessage: string): Promise<{ content: string; promptTokens: number; completionTokens: number }> {
+  complete(prompt: string, opts: CompleteOptions = {}): Promise<CompleteResult> {
+    return this.chat(prompt, opts);
+  }
+
+  private async chat(userMessage: string, opts: CompleteOptions = {}): Promise<CompleteResult> {
     const { model, providerKey } = this.cfg;
+    const temperature = opts.temperature ?? 0.3;
 
     // Anthropic uses a different request body format
-    const body = providerKey === 'anthropic'
-      ? { model, max_tokens: 4096, messages: [{ role: 'user', content: userMessage }] }
-      : { model, messages: [{ role: 'user', content: userMessage }], temperature: 0.3 };
+    const body: Record<string, unknown> = providerKey === 'anthropic'
+      ? { model, max_tokens: opts.maxTokens ?? 4096, messages: [{ role: 'user', content: userMessage }] }
+      : { model, messages: [{ role: 'user', content: userMessage }], temperature };
+    if (providerKey !== 'anthropic' && opts.maxTokens) body.max_tokens = opts.maxTokens;
 
     const response = await axios.post(
       this.buildChatUrl(),

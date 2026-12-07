@@ -347,3 +347,22 @@ export async function addNote(a: Actor, id: string, note: unknown, now = new Dat
   if (!t.firstResponseAt && isOwner(a, t)) await Task.updateOne({ _id: t._id, firstResponseAt: null }, { $set: { firstResponseAt: now } });
   await logEvent(t._id as Types.ObjectId, a, 'note', t.status, t.status, { note: n }, now);
 }
+
+/**
+ * More customer messages for an open task (task 040: AI says the chat continues this task).
+ * Same group only; does not touch the SLA clock. Bumps the version so open drawers reload.
+ */
+export async function appendMessages(a: Actor, id: string, messageIds: Types.ObjectId[], note: string, now = new Date()) {
+  const t = await load(id);
+  if (!canWork(a, t.department)) throw new HttpError(403, 'ไม่มีสิทธิ์');
+  if (!OPEN_STATUSES.includes(t.status)) throw new HttpError(400, 'งานนี้ปิดหรือยกเลิกแล้ว');
+  if (messageIds.length) {
+    const rows = await Message.find({ _id: { $in: messageIds } }).select('customerGroupId').lean();
+    if (rows.some((r) => String(r.customerGroupId) !== String(t.customerGroupId))) throw new HttpError(400, 'ข้อความต้องมาจากกลุ่มเดียวกับงาน');
+  }
+  const have = new Set(t.messageIds.map(String));
+  const add = messageIds.filter((m) => !have.has(String(m))).slice(0, Math.max(0, MAX_EVIDENCE - have.size));
+  await Task.updateOne({ _id: t._id }, { $push: { messageIds: { $each: add } }, $inc: { version: 1 } });
+  await logEvent(t._id as Types.ObjectId, a, 'append', t.status, t.status, { messages: add.length, note: text(note, 500) }, now);
+  return t;
+}

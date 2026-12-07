@@ -95,7 +95,7 @@ export interface TaskEventItem {
 
 export interface TaskDetail { task: TaskItem; messages: TaskMessage[]; events: TaskEventItem[] }
 
-export interface DepartmentInfo { code: Department; name: string; acceptMin: number; responseMin: number; resolveMin: number }
+export interface DepartmentInfo { code: Department; name: string; acceptMin: number; responseMin: number; resolveMin: number; notifyGroupId: string }
 export interface StaffInfo { id: string; name: string; role: TaskRole; departments: Department[] }
 export interface CategoryInfo { code: string; name: string; department: Department }
 export interface TaskMeta {
@@ -113,6 +113,39 @@ export interface TeamData {
   users: TeamUser[];
   employees: { id: string; name: string; employeeCode: string; department: string }[];
 }
+
+// ---------- AI คัดแยก (task 040) ----------
+export interface TriageItem {
+  _id: string;
+  customerGroupId: Ref | null;
+  messageIds: TaskMessage[];
+  department: Department | null;
+  categoryCode: string;
+  title: string;
+  summary: string;
+  priority: Priority;
+  confidence: number;
+  appendToTaskId: { _id: string; no: number; title: string; department: Department; status: TaskStatus } | null;
+  aiModel: string;
+  createdAt: string;
+}
+export interface TriageSettings {
+  enabled: boolean;
+  mode: 'suggest' | 'auto';
+  quietMinutes: number;
+  autoConfidence: number;
+  appBaseUrl: string;
+  lastRunAt: string | null;
+  lastRunNote: string;
+  groups: { id: string; name: string }[];
+}
+export interface TriageStats {
+  days: number;
+  byStatus: Record<string, number>;
+  decided: { agreed: number; edited: number; rejected: number };
+  tokens: { calls: number; prompt: number; completion: number };
+}
+export interface TriageRun { checked: number; skipped: number; pending: number; created: number; appended: number; failed: number; alerts: number; note: string }
 
 // ---------- สิทธิ์ (ฝั่งหน้าจอ — server ตรวจซ้ำเสมอ) ----------
 export const isAdminRole = (me: StaffInfo) => me.role === 'admin';

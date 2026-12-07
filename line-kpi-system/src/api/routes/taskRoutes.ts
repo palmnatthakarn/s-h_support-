@@ -2,7 +2,9 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { Types } from 'mongoose';
 import { AdminUser } from '../../models/AdminUser';
 import { Department } from '../../models/Department';
+import { CustomerGroup } from '../../models/CustomerGroup';
 import { Employee } from '../../models/Employee';
+import { triageRoutes } from './triageRoutes';
 import { IssueCategoryMaster } from '../../models/IssueCategoryMaster';
 import {
   HttpError, addNote, assignTask, cancelTask, claimTask, closeTask, createTask, editTask, getTask, listTasks,
@@ -40,7 +42,10 @@ router.get('/meta', async (req: Request, res: Response) => {
   ]);
   res.json({
     me: { ...actor(req), canManageTeam: canManageTeam(req) },
-    departments: departments.map((d) => ({ code: d.code, name: d.name, acceptMin: d.acceptMin, responseMin: d.responseMin, resolveMin: d.resolveMin })),
+    departments: departments.map((d) => ({
+      code: d.code, name: d.name, acceptMin: d.acceptMin, responseMin: d.responseMin, resolveMin: d.resolveMin,
+      notifyGroupId: d.notifyGroupId ? String(d.notifyGroupId) : '',
+    })),
     staff: staff.map((s) => ({
       id: String(s._id), name: s.displayName,
       role: (s.isSuperAdmin ? 'admin' : s.taskRole ?? 'viewer') as TaskRole,
@@ -115,9 +120,19 @@ router.put('/departments/:code', async (req: Request, res: Response) => {
     if (!Number.isInteger(v) || v < 1 || v > 100_000) throw new HttpError(400, 'เวลา SLA ต้องเป็นจำนวนนาทีเต็ม 1 ขึ้นไป');
     set[k] = v;
   }
+  // Staff LINE group for new-task alerts (task 040); '' = none
+  if (body.notifyGroupId !== undefined) {
+    const g = body.notifyGroupId;
+    if (g === '' || g === null) set.notifyGroupId = null;
+    else if (typeof g === 'string' && Types.ObjectId.isValid(g) && (await CustomerGroup.exists({ _id: g }))) set.notifyGroupId = g;
+    else throw new HttpError(400, 'ไม่พบกลุ่ม LINE');
+  }
   await Department.updateOne({ code: req.params.code }, { $set: set });
   res.json({ ok: true });
 });
+
+// AI triage inbox + settings (task 040)
+router.use('/triage', triageRoutes);
 
 // ---- Tasks ----
 

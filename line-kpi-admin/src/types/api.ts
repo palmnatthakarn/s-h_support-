@@ -221,7 +221,7 @@ export interface AiProviderGroup {
   providers: AiProviderInGroup[];
 }
 
-export type AiTaskName = 'issueAnalysis';
+export type AiTaskName = 'issueAnalysis' | 'taskTriage';
 
 export interface AiModelOption {
   id: string;

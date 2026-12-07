@@ -1,7 +1,7 @@
 import { Schema, model, Document, Types } from 'mongoose';
 
 export type TaskEventKind =
-  | 'create' | 'claim' | 'assign' | 'transition' | 'close' | 'reopen' | 'transfer' | 'cancel' | 'edit' | 'note';
+  | 'create' | 'claim' | 'assign' | 'transition' | 'close' | 'reopen' | 'transfer' | 'cancel' | 'edit' | 'note' | 'append';
 
 /** Append-only history of a task: who did what, when (never updated or deleted). */
 export interface ITaskEvent extends Document {

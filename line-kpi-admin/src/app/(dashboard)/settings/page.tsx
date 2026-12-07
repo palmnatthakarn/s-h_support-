@@ -14,9 +14,10 @@ const MASK = '••••••';
 
 const TASK_LABELS: Record<AiTaskName, { th: string; desc: string }> = {
   issueAnalysis: { th: 'วิเคราะห์ปัญหาลูกค้า', desc: 'จัดหมวดหมู่บทสนทนาแต่ละรายการด้วย AI' },
+  taskTriage: { th: 'คัดแยกงานเข้าฝ่าย', desc: 'อ่านแชทลูกค้าแล้วเสนองานให้ฝ่าย IT / บัญชี / CS (บอร์ดงาน) — แนะนำ gemini-2.5-flash-lite' },
 };
 
-const TASK_NAMES: AiTaskName[] = ['issueAnalysis'];
+const TASK_NAMES: AiTaskName[] = ['issueAnalysis', 'taskTriage'];
 
 function nanoid(len = 6): string {
   return Math.random().toString(36).slice(2, 2 + len);

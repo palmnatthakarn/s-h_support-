@@ -19,8 +19,21 @@ export interface AdapterConfig {
   baseUrl: string;
 }
 
-export type AiTaskName = 'issueAnalysis';
+export interface CompleteOptions {
+  maxTokens?: number;
+  temperature?: number;
+}
+
+export interface CompleteResult {
+  content: string;
+  promptTokens: number;
+  completionTokens: number;
+}
+
+export type AiTaskName = 'issueAnalysis' | 'taskTriage';
 
 export interface AiAdapter {
   analyzeDailyConversations(params: DailyConversationAnalysisParams): Promise<ConversationCategoryResult[]>;
+  /** One prompt → text, for short structured jobs (task triage). */
+  complete(prompt: string, opts?: CompleteOptions): Promise<CompleteResult>;
 }

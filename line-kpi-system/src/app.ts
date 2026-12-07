@@ -8,6 +8,7 @@ import { groupRegistry } from './services/GroupRegistry';
 import { webhookRouter } from './webhook/router';
 import { apiRouter } from './api/router';
 import { startScheduler } from './jobs/scheduler';
+import { startTriageLoop } from './services/TriageService';
 import { config } from './config';
 import { seedSuperAdmin } from './models/AdminUser';
 import { seedDepartments } from './models/Department';
@@ -87,6 +88,7 @@ async function bootstrap(): Promise<void> {
   ]);
 
   startScheduler();
+  startTriageLoop();
 
   app.listen(config.port, () => {
     console.log(`[App] LINE KPI System running on port ${config.port}`);

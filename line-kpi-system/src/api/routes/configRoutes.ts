@@ -187,7 +187,7 @@ router.put('/', async (req: Request, res: Response) => {
   // --- Tasks ---
   if (body.ai?.tasks) {
     const tasks = body.ai.tasks;
-    const taskNames: AiTaskName[] = ['issueAnalysis'];
+    const taskNames: AiTaskName[] = ['issueAnalysis', 'taskTriage'];
     const tasksPatch: Partial<Record<AiTaskName, { groupId: string }>> = {};
     for (const task of taskNames) {
       const t = tasks[task];

@@ -49,7 +49,7 @@ export interface IAiProviderGroup {
   providers: IAiProviderInGroup[];  // ordered by priority (failover order)
 }
 
-export type AiTaskName = 'issueAnalysis';
+export type AiTaskName = 'issueAnalysis' | 'taskTriage';
 
 export type DailyAnalysisMode = 'internal' | 'external';
 
@@ -150,6 +150,7 @@ const systemConfigSchema = new Schema<ISystemConfig>(
       },
       tasks: {
         issueAnalysis: { groupId: { type: String, default: 'grp_default' } },
+        taskTriage: { groupId: { type: String, default: 'grp_default' } },
       },
     },
     media: {

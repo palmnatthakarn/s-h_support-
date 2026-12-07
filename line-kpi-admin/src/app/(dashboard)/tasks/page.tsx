@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { KanbanSquare, Plus, Settings2, RefreshCw } from 'lucide-react';
+import { Inbox, KanbanSquare, Plus, Settings2, RefreshCw } from 'lucide-react';
 import { tasksApi } from '@/lib/api';
 import {
   COLUMNS, dur, slaOf, type TaskItem, type TaskMeta, type TaskStatus,
@@ -10,6 +10,7 @@ import {
 import { AskProvider } from '@/components/tasks/Ask';
 import { NewTaskDialog } from '@/components/tasks/NewTaskDialog';
 import { TaskDrawer } from '@/components/tasks/TaskDrawer';
+import { TriageDialog } from '@/components/tasks/TriageDialog';
 import { Btn, DeptPill, PrioPill, SLA_BORDER, SLA_TEXT, StatusPill, field } from '@/components/tasks/ui';
 import { cn } from '@/lib/utils';
 
@@ -37,6 +38,8 @@ function TaskBoard() {
   const [now, setNow] = useState(Date.now());
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [triageOpen, setTriageOpen] = useState(false);
+  const [triageCount, setTriageCount] = useState(0);
   const [over, setOver] = useState<ColumnKey | null>(null);
   const [toastMsg, setToastMsg] = useState<{ text: string; error: boolean } | null>(null);
 
@@ -57,6 +60,13 @@ function TaskBoard() {
       .catch((e: Error) => toast(e.message, true));
     return () => { live = false; };
   }, [department, mine, query, tick, toast]);
+
+  // จำนวนรายการที่ AI เสนอรอหัวหน้า/ผู้ดูแลตัดสิน (task 040)
+  const decider = meta?.me.role === 'admin' || meta?.me.role === 'head';
+  useEffect(() => {
+    if (!decider) return;
+    tasksApi.triageCount().then((r) => setTriageCount(r.count)).catch(() => {});
+  }, [decider, tick]);
 
   // โหลดใหม่ทุก 20 วินาที (ระยะแรกใช้ polling)
   useEffect(() => {
@@ -141,6 +151,11 @@ function TaskBoard() {
             <Settings2 className="w-4 h-4" /> ตั้งค่าทีม
           </Link>
         )}
+        {decider && (
+          <Btn kind={triageCount ? 'primary' : 'default'} onClick={() => setTriageOpen(true)}>
+            <Inbox className="w-4 h-4" /> รอคัดแยก{triageCount ? ` (${triageCount})` : ''}
+          </Btn>
+        )}
         {meta && meta.me.role !== 'viewer' && (
           <Btn kind="primary" onClick={() => setCreating(true)}><Plus className="w-4 h-4" /> งานใหม่</Btn>
         )}
@@ -215,6 +230,10 @@ function TaskBoard() {
       {creating && meta && (
         <NewTaskDialog meta={meta} onClose={() => setCreating(false)} toast={toast}
           onCreated={(id) => { setCreating(false); refresh(); setOpenId(id); }} />
+      )}
+      {triageOpen && meta && (
+        <TriageDialog meta={meta} toast={toast} onClose={() => { setTriageOpen(false); refresh(); }}
+          onChanged={() => refresh()} />
       )}
       {toastMsg && (
         <div className={cn('fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] rounded-xl px-4 py-2.5 text-sm shadow-lg max-w-[90vw]',

@@ -12,7 +12,7 @@ import { Btn, DeptPill, SLA_TEXT, StatusPill, field } from './ui';
 
 const KIND: Record<string, string> = {
   create: 'สร้างงาน', claim: 'รับงาน', assign: 'มอบงาน', transition: 'เปลี่ยนสถานะ', close: 'ปิดงาน',
-  reopen: 'เปิดใหม่', transfer: 'ส่งต่อฝ่าย', cancel: 'ยกเลิกงาน', edit: 'แก้ไข', note: 'โน้ต',
+  reopen: 'เปิดใหม่', transfer: 'ส่งต่อฝ่าย', cancel: 'ยกเลิกงาน', edit: 'แก้ไข', note: 'โน้ต', append: 'แนบข้อความลูกค้าเพิ่ม',
 };
 
 /** Side panel with one task: facts, actions for its status, LINE messages, history and notes. */

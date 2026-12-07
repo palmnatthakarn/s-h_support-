@@ -339,6 +339,21 @@ export const tasksApi = {
   team: () => apiFetch<import('@/lib/tasks').TeamData>(`${P}/tasks/team`),
   saveTeamUser: (userId: string, body: { role?: string; departments?: string[]; employeeId?: string }) =>
     apiFetch<{ ok: boolean }>(`${P}/tasks/team/${userId}`, { method: 'PUT', body: JSON.stringify(body) }),
-  saveDepartment: (code: string, body: { name?: string; acceptMin?: number; responseMin?: number; resolveMin?: number }) =>
+  saveDepartment: (code: string, body: { name?: string; acceptMin?: number; responseMin?: number; resolveMin?: number; notifyGroupId?: string }) =>
     apiFetch<{ ok: boolean }>(`${P}/tasks/departments/${code}`, { method: 'PUT', body: JSON.stringify(body) }),
+  // AI คัดแยก (task 040)
+  triageCount: () => apiFetch<{ count: number }>(`${P}/tasks/triage/count`),
+  triageList: () => apiFetch<import('@/lib/tasks').TriageItem[]>(`${P}/tasks/triage`),
+  triageAccept: (id: string, body: { department: string; title: string; description?: string; categoryCode?: string; priority?: string; ownerId?: string }) =>
+    apiFetch<{ id: string; no: number }>(`${P}/tasks/triage/${id}/accept`, { method: 'POST', body: JSON.stringify(body) }),
+  triageAppend: (id: string, taskId: string) =>
+    apiFetch<{ id: string; no: number }>(`${P}/tasks/triage/${id}/append`, { method: 'POST', body: JSON.stringify({ taskId }) }),
+  triageReject: (id: string) => apiFetch<{ ok: boolean }>(`${P}/tasks/triage/${id}/reject`, { method: 'POST', body: '{}' }),
+  triageSettings: () => apiFetch<import('@/lib/tasks').TriageSettings>(`${P}/tasks/triage/settings`),
+  saveTriageSettings: (body: Partial<Pick<import('@/lib/tasks').TriageSettings, 'enabled' | 'mode' | 'quietMinutes' | 'autoConfidence' | 'appBaseUrl'>>) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/triage/settings`, { method: 'PUT', body: JSON.stringify(body) }),
+  triageStats: (days = 30) => apiFetch<import('@/lib/tasks').TriageStats>(`${P}/tasks/triage/stats?days=${days}`),
+  triageRun: () => apiFetch<import('@/lib/tasks').TriageRun>(`${P}/tasks/triage/run`, { method: 'POST', body: '{}' }),
+  testNotify: (department: string) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/triage/test-notify`, { method: 'POST', body: JSON.stringify({ department }) }),
 };
