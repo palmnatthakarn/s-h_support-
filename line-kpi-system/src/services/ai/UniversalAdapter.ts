@@ -41,12 +41,13 @@ export class UniversalAdapter implements AiAdapter {
     const { apiKey, authType = 'bearer', extraHeaders } = this.cfg;
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
 
-    if (authType === 'bearer') {
+    // 'query-param' (Gemini): the key goes in the URL only for listing models. Chat uses Gemini's
+    // OpenAI-compatible endpoint, which rejects ?key= and needs a Bearer header.
+    if (authType === 'bearer' || authType === 'query-param') {
       headers['Authorization'] = `Bearer ${apiKey}`;
     } else if (authType === 'x-api-key') {
       headers['x-api-key'] = apiKey;
     }
-    // 'query-param' — no auth header; key appended to URL in buildChatUrl()
 
     if (extraHeaders) {
       Object.assign(headers, extraHeaders);
@@ -55,12 +56,13 @@ export class UniversalAdapter implements AiAdapter {
   }
 
   private buildChatUrl(): string {
-    const { baseUrl, apiKey, authType = 'bearer' } = this.cfg;
-    const path = `${baseUrl}/chat/completions`;
+    const { baseUrl, authType = 'bearer' } = this.cfg;
+    const base = baseUrl.replace(/\/+$/, '');
     if (authType === 'query-param') {
-      return `${path}?key=${encodeURIComponent(apiKey)}`;
+      // Gemini: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+      return `${base.replace(/\/openai$/, '')}/openai/chat/completions`;
     }
-    return path;
+    return `${base}/chat/completions`;
   }
 
   private extractContent(responseData: unknown): string {
