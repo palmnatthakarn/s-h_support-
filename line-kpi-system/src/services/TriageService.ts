@@ -52,8 +52,8 @@ export function isTrivial(msgs: Pick<IMessage, 'messageType' | 'textContent'>[])
 
 // ---------- AI ----------
 
-export interface AiVerdict {
-  isTask: boolean;
+/** One piece of work AI found in a chat stretch (a stretch may hold several, for different departments). */
+export interface AiItem {
   department: DeptCode | null;
   categoryCode: string;
   title: string;
@@ -61,7 +61,12 @@ export interface AiVerdict {
   priority: Priority;
   appendToNo: number | null;
   confidence: number;
+  /** 1-based numbers of the new customer messages that belong to this item ([] = all) */
+  messages: number[];
 }
+
+/** At most this many tasks from one stretch of chat */
+export const MAX_ITEMS = 3;
 
 interface Category { code: string; name: string; department: string; description?: string }
 interface OpenTask { _id: Types.ObjectId; no: number; department: string; title: string }
@@ -74,16 +79,20 @@ function line(m: IMessage): string {
   return `[${time}] ${who}: ${body}`;
 }
 
+/** newIds in order: the new customer messages, numbered 1..n in the prompt */
 export function buildPrompt(p: {
   groupName: string; departments: { code: string; name: string }[]; categories: Category[];
-  openTasks: OpenTask[]; history: IMessage[]; newIds: Set<string>;
+  openTasks: OpenTask[]; history: IMessage[]; newIds: string[];
 }): string {
   const cats = p.categories.map((c) => `${c.code} (${c.department}) ${c.name}${c.description ? ` — ${c.description}` : ''}`).join('\n');
   const open = p.openTasks.length
     ? p.openTasks.map((t) => `#${t.no} [${t.department}] ${t.title}`).join('\n')
     : '(ไม่มี)';
-  const chat = p.history.map((m) => `${p.newIds.has(String(m._id)) ? '* ' : '  '}${line(m)}`).join('\n');
-  return `คุณคัดแยกแชทลูกค้าในกลุ่ม LINE ให้ฝ่ายที่ต้องทำงาน ตอบเป็น JSON อย่างเดียว
+  const chat = p.history.map((m) => {
+    const n = p.newIds.indexOf(String(m._id));
+    return `${n >= 0 ? `(${n + 1})` : '   '} ${line(m)}`;
+  }).join('\n');
+  return `คุณคัดแยกแชทลูกค้าในกลุ่ม LINE เป็นงานของแต่ละฝ่าย ตอบเป็น JSON อย่างเดียว
 
 ฝ่าย: ${p.departments.map((d) => `${d.code}=${d.name}`).join(', ')}
 หมวด:
@@ -92,18 +101,21 @@ ${cats}
 งานที่ยังเปิดอยู่ของกลุ่มนี้:
 ${open}
 
-แชทกลุ่ม "${p.groupName}" (บรรทัดที่มี * คือข้อความใหม่ที่ต้องตัดสิน ที่เหลือเป็นบริบท):
+แชทกลุ่ม "${p.groupName}" (บรรทัดที่มีเลข (1) (2) … คือข้อความใหม่ของลูกค้าที่ต้องตัดสิน ที่เหลือเป็นบริบท):
 ${chat}
 
 กติกา:
-- is_task=true เมื่อข้อความใหม่ของลูกค้าต้องให้พนักงานทำอะไร (แจ้งปัญหา ขอให้ทำ ถามที่ต้องหาคำตอบ) · ทักทาย ขอบคุณ ตอบรับ หรือพนักงานตอบจบแล้ว = false
+- อ่านทีละประโยค ลูกค้าอาจขอหลายเรื่องในแชทเดียว แยก 1 เรื่อง = 1 item ตามฝ่ายที่ต้องทำ (ไม่เกิน ${MAX_ITEMS} item)
+  เช่น "เข้าโปรแกรมไม่ได้" = IT, "ค่าใช้จ่ายนี้ลงบัญชีอย่างไร" = ACC แม้อยู่ในแชทเดียวกันก็ต้องเป็น 2 item
+- messages = เลขข้อความใหม่ที่เป็นของเรื่องนั้น (รูปภาพ/ข้อความต่อเนื่องให้นับรวมกับเรื่องที่อยู่ติดกัน)
+- เป็นงานเมื่อลูกค้าต้องให้พนักงานทำอะไร (แจ้งปัญหา ขอให้ทำ ถามที่ต้องหาคำตอบ) · ทักทาย ขอบคุณ ตอบรับ หรือพนักงานตอบจบแล้ว = ไม่ใช่งาน ถ้าไม่มีงานเลยตอบ {"items":[]}
 - ถ้าเป็นเรื่องเดียวกับงานที่เปิดอยู่ ใส่ append_to เป็นเลขงานนั้น ไม่งั้น null
 - category ต้องเป็นรหัสในรายการและอยู่ฝ่ายเดียวกับ department ถ้าไม่ตรงหมวดไหนใส่ ""
 - title สั้นไม่เกิน 60 ตัวอักษร summary ไม่เกิน 200 ตัวอักษร (ภาษาไทย)
-- priority: URGENT ถ้าใช้งานไม่ได้ทั้งร้าน/เร่งมาก, HIGH ถ้ากระทบงานลูกค้า, ไม่งั้น NORMAL
-- confidence 0-1 คือความมั่นใจเรื่องฝ่าย
+- priority ปกติใส่ NORMAL · HIGH เมื่อลูกค้าบอกว่ารีบ/มีกำหนดส่ง/งานหยุดอยู่ · URGENT เฉพาะเมื่อบอกชัดว่าทั้งร้านหรือหลายเครื่องใช้งานไม่ได้เลย · LOW สำหรับคำถามทั่วไปไม่เร่ง
+- confidence 0-1 คือความมั่นใจเรื่องฝ่ายของ item นั้น
 
-{"is_task":true,"department":"IT","category":"IT-01","title":"","summary":"","priority":"NORMAL","append_to":null,"confidence":0.8}`;
+{"items":[{"department":"IT","category":"IT-01","title":"","summary":"","priority":"NORMAL","append_to":null,"confidence":0.8,"messages":[1,2]}]}`;
 }
 
 /** The first balanced {...} in the text (models sometimes add a second object or prose after it). */
@@ -124,7 +136,8 @@ export function firstJsonObject(raw: string): string | null {
   return null;
 }
 
-export function parseVerdict(raw: string, categories: Category[], openTasks: OpenTask[]): AiVerdict {
+/** AI reply → valid items (unknown department/category/task numbers are dropped, not trusted). */
+export function parseItems(raw: string, categories: Category[], openTasks: OpenTask[], newCount: number): AiItem[] {
   const obj = firstJsonObject(raw);
   if (!obj) throw new Error(`AI ไม่ได้ตอบเป็น JSON: ${raw.slice(0, 200)}`);
   let j: Record<string, unknown>;
@@ -133,20 +146,31 @@ export function parseVerdict(raw: string, categories: Category[], openTasks: Ope
   } catch {
     throw new Error(`อ่าน JSON จาก AI ไม่ได้: ${raw.slice(0, 200)}`);
   }
-  const department = isDepartment(j.department) ? j.department : null;
-  const cat = categories.find((c) => c.code === String(j.category ?? '').trim().toUpperCase());
-  const appendNo = Number(j.append_to);
-  const conf = Number(j.confidence);
-  return {
-    isTask: j.is_task === true || j.is_task === 'true',
-    department,
-    categoryCode: cat && cat.department === department ? cat.code : '',
-    title: String(j.title ?? '').trim().slice(0, 120),
-    summary: String(j.summary ?? '').trim().slice(0, 500),
-    priority: PRIORITIES.includes(j.priority as Priority) ? (j.priority as Priority) : 'NORMAL',
-    appendToNo: Number.isInteger(appendNo) && openTasks.some((t) => t.no === appendNo) ? appendNo : null,
-    confidence: Number.isFinite(conf) ? Math.min(1, Math.max(0, conf)) : 0,
-  };
+  // Old single-object shape {"is_task":true,...} is accepted too
+  const list: unknown[] = Array.isArray(j.items) ? j.items : j.is_task === true || j.is_task === 'true' ? [j] : [];
+  const items: AiItem[] = [];
+  for (const x of list.slice(0, MAX_ITEMS)) {
+    if (!x || typeof x !== 'object') continue;
+    const it = x as Record<string, unknown>;
+    const department = isDepartment(it.department) ? it.department : null;
+    const cat = categories.find((c) => c.code === String(it.category ?? '').trim().toUpperCase());
+    const appendNo = Number(it.append_to);
+    const conf = Number(it.confidence);
+    const nums = Array.isArray(it.messages)
+      ? [...new Set(it.messages.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= newCount))].sort((a, b) => a - b)
+      : [];
+    items.push({
+      department,
+      categoryCode: cat && cat.department === department ? cat.code : '',
+      title: String(it.title ?? '').trim().slice(0, 120),
+      summary: String(it.summary ?? '').trim().slice(0, 500),
+      priority: PRIORITIES.includes(it.priority as Priority) ? (it.priority as Priority) : 'NORMAL',
+      appendToNo: Number.isInteger(appendNo) && openTasks.some((t) => t.no === appendNo) ? appendNo : null,
+      confidence: Number.isFinite(conf) ? Math.min(1, Math.max(0, conf)) : 0,
+      messages: nums,
+    });
+  }
+  return items;
 }
 
 // ---------- run ----------
@@ -191,13 +215,13 @@ export async function runTriage(opts: { force?: boolean } = {}, now = new Date()
       if (sum.checked >= MAX_PER_RUN) break;
       const snapshotAt = c.lastCustomerMessageAt!;
       const seen = await TriageSuggestion.findOne({ conversationId: c._id, snapshotAt }).select('status attempts').lean();
-      if (seen && (seen.status !== 'failed' || seen.attempts >= MAX_ATTEMPTS)) continue;
-      if (seen) await TriageSuggestion.deleteOne({ _id: seen._id, status: 'failed' }); // retry a failed AI call
+      if (seen && (seen.status !== 'failed' || (seen.attempts ?? 1) >= MAX_ATTEMPTS)) continue;
+      if (seen) await TriageSuggestion.deleteMany({ conversationId: c._id, snapshotAt, status: 'failed' }); // retry a failed AI call
       sum.checked++;
       actor ??= await aiActor();
       const r = await triageOne(c as unknown as IConversation, snapshotAt, s, departments, categories, actor, (seen?.attempts ?? 0) + 1);
-      sum[r.outcome]++;
-      if (r.alert) alerts.push(r.alert);
+      for (const o of r.outcomes) sum[o]++;
+      alerts.push(...r.alerts);
     }
 
     sum.alerts = await sendAlerts(alerts, departments, s);
@@ -214,19 +238,20 @@ type Outcome = 'skipped' | 'pending' | 'created' | 'appended' | 'failed';
 async function triageOne(
   c: IConversation, snapshotAt: Date, s: ITriageSettings,
   departments: { code: DeptCode; name: string }[], categories: Category[], actor: Actor, attempts: number,
-): Promise<{ outcome: Outcome; alert?: Alert }> {
-  // New messages = since the last decided stretch; a still-pending older stretch is re-read and merged
+): Promise<{ outcomes: Outcome[]; alerts: Alert[] }> {
+  // New messages = since the last decided stretch; still-pending items of later stretches are re-read and merged
   const prev = await TriageSuggestion.findOne({ conversationId: c._id, snapshotAt: { $lt: snapshotAt }, status: { $ne: 'pending' } })
     .sort({ snapshotAt: -1 }).select('snapshotAt').lean();
+  const prevAt = prev?.snapshotAt ?? new Date(0);
   const fresh = await Message.find({
     conversationId: c._id, senderType: 'customer',
-    timestamp: { $gt: prev?.snapshotAt ?? new Date(0), $lte: snapshotAt },
+    timestamp: { $gt: prevAt, $lte: snapshotAt },
   }).sort({ timestamp: 1 }).limit(50).lean();
 
-  const base = { conversationId: c._id, customerGroupId: c.customerGroupId, snapshotAt, messageIds: fresh.map((m) => m._id), attempts };
+  const base = { conversationId: c._id, customerGroupId: c.customerGroupId, snapshotAt, attempts };
   const save = async (doc: Partial<ITriageSuggestion>) => {
     try {
-      return await TriageSuggestion.create({ ...base, ...doc });
+      return await TriageSuggestion.create({ ...base, messageIds: fresh.map((m) => m._id), ...doc });
     } catch (e) {
       if ((e as { code?: number }).code === 11000) return null; // another run got it
       throw e;
@@ -235,7 +260,7 @@ async function triageOne(
 
   if (isTrivial(fresh)) {
     await save({ status: 'skipped', skipReason: 'rule' });
-    return { outcome: 'skipped' };
+    return { outcomes: ['skipped'], alerts: [] };
   }
 
   const [history, group, openTasks] = await Promise.all([
@@ -244,67 +269,80 @@ async function triageOne(
     Task.find({ customerGroupId: c.customerGroupId, status: { $in: OPEN_STATUSES } })
       .select('no department title').sort({ no: -1 }).limit(5).lean() as unknown as Promise<OpenTask[]>,
   ]);
-  const groupName = group?.name ?? 'ไม่ทราบชื่อกลุ่ม';
+  const who = group?.name ?? 'ไม่ทราบชื่อกลุ่ม';
+  // Every new message must be in the prompt, even when the stretch is longer than the context window
+  const shown = new Set(history.map((m) => String(m._id)));
+  const ctx = [...fresh.filter((m) => !shown.has(String(m._id))), ...history.reverse()]
+    .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
   const prompt = buildPrompt({
-    groupName, departments, categories, openTasks,
-    history: history.reverse() as unknown as IMessage[],
-    newIds: new Set(fresh.map((m) => String(m._id))),
+    groupName: who, departments, categories, openTasks,
+    history: ctx as unknown as IMessage[], newIds: fresh.map((m) => String(m._id)),
   });
 
-  let v: AiVerdict;
+  let items: AiItem[];
   let meta = { provider: '', aiModel: '', promptTokens: 0, completionTokens: 0 };
   try {
-    const r = await aiRouter.callWithFailover('taskTriage', (a) => a.complete(prompt, { maxTokens: 600, temperature: 0 }));
+    const r = await aiRouter.callWithFailover('taskTriage', (a) => a.complete(prompt, { maxTokens: 900, temperature: 0 }));
     meta = { provider: r.providerName, aiModel: r.modelName, promptTokens: r.result.promptTokens, completionTokens: r.result.completionTokens };
-    v = parseVerdict(r.result.content, categories, openTasks);
+    items = parseItems(r.result.content, categories, openTasks, fresh.length);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.warn('[Triage] AI failed:', msg);
     await save({ status: 'failed', error: msg.slice(0, 500), ...meta });
-    return { outcome: 'failed' };
+    return { outcomes: ['failed'], alerts: [] };
   }
 
-  const verdict = {
-    isTask: v.isTask, department: v.department, categoryCode: v.categoryCode, title: v.title || v.summary.slice(0, 60),
-    summary: v.summary, priority: v.priority, confidence: v.confidence,
-    appendToTaskId: v.appendToNo ? openTasks.find((t) => t.no === v.appendToNo)!._id : null, ...meta,
-  };
-  if (!v.isTask) {
-    await save({ status: 'skipped', skipReason: 'ai', ...verdict });
-    return { outcome: 'skipped' };
+  if (!items.length) {
+    await save({ status: 'skipped', skipReason: 'ai', ...meta });
+    return { outcomes: ['skipped'], alerts: [] };
   }
 
-  const sure = s.mode === 'auto' && v.department && v.confidence >= s.autoConfidence;
-  const doc = await save({ status: 'pending', ...verdict });
-  if (!doc) return { outcome: 'skipped' };
+  // Older still-pending items of this chat are replaced by this fuller read
   await TriageSuggestion.updateMany(
-    { conversationId: c._id, status: 'pending', _id: { $ne: doc._id } },
+    { conversationId: c._id, status: 'pending', snapshotAt: { $gt: prevAt, $lt: snapshotAt } },
     { $set: { status: 'skipped', skipReason: 'merged' } },
   );
-  const who = groupName;
 
-  if (sure) {
-    try {
-      if (verdict.appendToTaskId) {
-        const t = await appendMessages(actor, String(verdict.appendToTaskId), base.messageIds, v.summary);
-        await doc.updateOne({ status: 'appended', taskId: t._id, decidedByName: AI_NAME, decidedAt: new Date(), finalDepartment: t.department });
-        return { outcome: 'appended', alert: { department: t.department, suggestionId: doc._id as Types.ObjectId, text: `↪ #${t.no} ลูกค้าส่งเพิ่ม: ${v.summary || v.title} — ${who}` } };
+  const outcomes: Outcome[] = [];
+  const alerts: Alert[] = [];
+  for (const [part, v] of items.entries()) {
+    const messageIds = v.messages.length ? v.messages.map((n) => fresh[n - 1]._id) : fresh.map((m) => m._id);
+    const appendToTaskId = v.appendToNo ? openTasks.find((t) => t.no === v.appendToNo)!._id : null;
+    const title = v.title || v.summary.slice(0, 60) || 'งานจากแชทลูกค้า';
+    const doc = await save({
+      part, status: 'pending', messageIds, isTask: true, department: v.department, categoryCode: v.categoryCode,
+      title, summary: v.summary, priority: v.priority, confidence: v.confidence, appendToTaskId,
+      // tokens are counted once per AI call, on the first item
+      ...(part === 0 ? meta : { provider: meta.provider, aiModel: meta.aiModel }),
+    });
+    if (!doc) { outcomes.push('skipped'); continue; }
+    const id = doc._id as Types.ObjectId;
+
+    if (s.mode === 'auto' && v.department && v.confidence >= s.autoConfidence) {
+      try {
+        if (appendToTaskId) {
+          const t = await appendMessages(actor, String(appendToTaskId), messageIds, v.summary);
+          await doc.updateOne({ status: 'appended', taskId: t._id, decidedByName: AI_NAME, decidedAt: new Date(), finalDepartment: t.department });
+          outcomes.push('appended');
+          alerts.push({ department: t.department, suggestionId: id, text: `↪ #${t.no} ลูกค้าส่งเพิ่ม: ${v.summary || title} — ${who}` });
+          continue;
+        }
+        const t = await createTask(actor, {
+          department: v.department, title, description: v.summary,
+          categoryCode: v.categoryCode, priority: v.priority, messageIds: messageIds.map(String),
+        });
+        await doc.updateOne({ status: 'auto', taskId: t._id, decidedByName: AI_NAME, decidedAt: new Date(), finalDepartment: v.department });
+        outcomes.push('created');
+        alerts.push({ department: v.department, suggestionId: id, text: `🆕 #${t.no} ${t.title} — ${who}${v.priority === 'URGENT' || v.priority === 'HIGH' ? ' ⚠️ด่วน' : ''}` });
+        continue;
+      } catch (e) {
+        console.warn('[Triage] auto create failed, left in inbox:', e instanceof Error ? e.message : e);
       }
-      const t = await createTask(actor, {
-        department: v.department!, title: verdict.title || 'งานจากแชทลูกค้า', description: v.summary,
-        categoryCode: v.categoryCode, priority: v.priority, messageIds: base.messageIds.map(String),
-      });
-      await doc.updateOne({ status: 'auto', taskId: t._id, decidedByName: AI_NAME, decidedAt: new Date(), finalDepartment: v.department });
-      return { outcome: 'created', alert: { department: v.department!, suggestionId: doc._id as Types.ObjectId, text: `🆕 #${t.no} ${t.title} — ${who}${v.priority === 'URGENT' || v.priority === 'HIGH' ? ' ⚠️ด่วน' : ''}` } };
-    } catch (e) {
-      console.warn('[Triage] auto create failed, left in inbox:', e instanceof Error ? e.message : e);
     }
+    outcomes.push('pending');
+    if (v.department) alerts.push({ department: v.department, suggestionId: id, text: `📥 รอยืนยัน: ${title} — ${who} (มั่นใจ ${Math.round(v.confidence * 100)}%)` });
   }
-  const dept = v.department;
-  return {
-    outcome: 'pending',
-    alert: dept ? { department: dept, suggestionId: doc._id as Types.ObjectId, text: `📥 รอยืนยัน: ${verdict.title} — ${who} (มั่นใจ ${Math.round(v.confidence * 100)}%)` } : undefined,
-  };
+  return { outcomes, alerts };
 }
 
 /** One push per department with a staff group; marks the suggestions as notified. */
@@ -331,6 +369,8 @@ async function sendAlerts(alerts: Alert[], departments: { code: DeptCode; name: 
 let timer: NodeJS.Timeout | null = null;
 export function startTriageLoop(): void {
   if (timer) return;
+  // The unique key gained `part` (several tasks per stretch): drop the old index, build the new one
+  TriageSuggestion.syncIndexes().catch((e) => console.error('[Triage] index sync failed:', e));
   timer = setInterval(() => {
     runTriage().catch((e) => console.error('[Triage] run error:', e));
   }, 60_000);

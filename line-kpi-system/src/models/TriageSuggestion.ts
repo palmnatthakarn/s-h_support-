@@ -16,6 +16,8 @@ export interface ITriageSuggestion extends Document {
   customerGroupId: Types.ObjectId;
   /** The customer message the stretch ends at — one suggestion per (conversation, snapshot) */
   snapshotAt: Date;
+  /** 0, 1, 2 … when AI found several tasks (departments) in the same stretch */
+  part: number;
   messageIds: Types.ObjectId[];
   status: SuggestionStatus;
   skipReason: string;
@@ -56,6 +58,7 @@ const schema = new Schema<ITriageSuggestion>(
     conversationId: { type: Schema.Types.ObjectId, ref: 'Conversation', required: true },
     customerGroupId: { type: Schema.Types.ObjectId, ref: 'CustomerGroup', required: true },
     snapshotAt: { type: Date, required: true },
+    part: { type: Number, default: 0 },
     messageIds: [{ type: Schema.Types.ObjectId, ref: 'Message' }],
     status: { type: String, enum: SUGGESTION_STATUSES, required: true },
     skipReason: { type: String, default: '' },
@@ -87,7 +90,7 @@ const schema = new Schema<ITriageSuggestion>(
   { timestamps: true }
 );
 
-schema.index({ conversationId: 1, snapshotAt: 1 }, { unique: true });
+schema.index({ conversationId: 1, snapshotAt: 1, part: 1 }, { unique: true });
 schema.index({ status: 1, department: 1, createdAt: -1 });
 schema.index({ createdAt: -1 });
 
