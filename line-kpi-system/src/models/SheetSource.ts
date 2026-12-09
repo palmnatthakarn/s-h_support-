@@ -30,6 +30,8 @@ export interface ISheetSource extends Document {
   /** Used when there is no department column value and AI is off, failed or unsure */
   defaultDepartment: Department;
   /** Headers of the last row received (for the column pickers) */
+  /** Columns shown, in this order, under each task in the LINE alert (header names) */
+  alertColumns: string[];
   lastHeaders: string[];
   lastReceivedAt: Date | null;
   createdAt: Date;
@@ -53,6 +55,7 @@ const sheetSourceSchema = new Schema<ISheetSource>(
     sheetGid: { type: Number, default: null },
     useAi: { type: Boolean, default: true },
     defaultDepartment: { type: String, enum: DEPARTMENTS, default: 'CS' },
+    alertColumns: { type: [String], default: [] },
     lastHeaders: { type: [String], default: [] },
     lastReceivedAt: { type: Date, default: null },
   },
@@ -76,6 +79,8 @@ export interface ISheetIntake extends Document {
   departmentFrom: DeptFrom | null;
   title: string;
   requester: string;
+  /** alertColumns values of this row, taken when it arrived */
+  alertFields: { k: string; v: string }[];
   error: string;
   aiModel: string;
   promptTokens: number;
@@ -97,6 +102,7 @@ const sheetIntakeSchema = new Schema<ISheetIntake>(
     departmentFrom: { type: String, enum: ['column', 'ai', 'default', null], default: null },
     title: { type: String, default: '' },
     requester: { type: String, default: '' },
+    alertFields: { type: [{ k: String, v: String, _id: false }], default: [] },
     error: { type: String, default: '' },
     aiModel: { type: String, default: '' },
     promptTokens: { type: Number, default: 0 },

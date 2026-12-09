@@ -23,12 +23,12 @@ const COLUMN_KEYS = ['title', 'detail', 'requester', 'department', 'priority'] a
 function view(s: unknown) {
   const x = s as unknown as {
     _id: unknown; name: string; enabled: boolean; tokenHint: string; columns: Record<string, string>;
-    useAi: boolean; defaultDepartment: string; sheetUrl: string; sheetGid: number | null; lastHeaders: string[]; lastReceivedAt: Date | null; createdAt: Date;
+    useAi: boolean; defaultDepartment: string; sheetUrl: string; sheetGid: number | null; alertColumns: string[]; lastHeaders: string[]; lastReceivedAt: Date | null; createdAt: Date;
   };
   return {
     id: String(x._id), name: x.name, enabled: x.enabled, tokenHint: x.tokenHint,
     columns: Object.fromEntries(COLUMN_KEYS.map((k) => [k, x.columns?.[k] ?? ''])),
-    useAi: x.useAi, defaultDepartment: x.defaultDepartment, sheetUrl: x.sheetUrl ?? '', sheetGid: x.sheetGid ?? null, lastHeaders: x.lastHeaders ?? [],
+    useAi: x.useAi, defaultDepartment: x.defaultDepartment, sheetUrl: x.sheetUrl ?? '', sheetGid: x.sheetGid ?? null, alertColumns: x.alertColumns ?? [], lastHeaders: x.lastHeaders ?? [],
     lastReceivedAt: x.lastReceivedAt, createdAt: x.createdAt,
   };
 }
@@ -56,6 +56,10 @@ function fields(b: Record<string, unknown>): Record<string, unknown> {
       set.sheetUrl = u;
       set.sheetGid = Number(gid[1]);
     }
+  }
+  if (b.alertColumns !== undefined) {
+    if (!Array.isArray(b.alertColumns)) throw new HttpError(400, 'คอลัมน์ในข้อความแจ้งเตือนไม่ถูกต้อง');
+    set.alertColumns = [...new Set(b.alertColumns.map((x) => String(x).trim().slice(0, 100)).filter(Boolean))].slice(0, 10);
   }
   if (b.columns !== undefined) {
     if (!b.columns || typeof b.columns !== 'object') throw new HttpError(400, 'การจับคู่คอลัมน์ไม่ถูกต้อง');

@@ -129,7 +129,8 @@ export async function receiveRow(source: ISheetSource, body: { rowKey?: unknown;
   const rn = Number(body.rowNumber);
   const rowNumber = Number.isInteger(rn) && rn > 0 ? rn : null;
 
-  await SheetSource.updateOne({ _id: source._id }, { $set: { lastHeaders: Object.keys(row), lastReceivedAt: new Date() } });
+  // Headers seen so far (a row only carries its non-empty cells), for the column pickers
+  await SheetSource.updateOne({ _id: source._id }, { $set: { lastReceivedAt: new Date() }, $addToSet: { lastHeaders: { $each: Object.keys(row) } } });
 
   // Claim the row; a second send of the same row gets the first one's task
   const existing = await SheetIntake.findOne({ sourceId: source._id, rowKey });
@@ -185,6 +186,8 @@ export async function receiveRow(source: ISheetSource, body: { rowKey?: unknown;
 
     const detail = pick(row, c.detail);
     const requester = pick(row, c.requester);
+    const alertFields = (source.alertColumns ?? []).slice(0, 10)
+      .map((h) => ({ k: h, v: pick(row, h).replace(/\s+/g, ' ').slice(0, 200) })).filter((f) => f.v);
     title = (title || detail || summary || `งานจากชีต ${source.name}`).replace(/\s+/g, ' ').slice(0, 120);
     const description = [summary && `สรุป: ${summary}`, rowText(row)].filter(Boolean).join('\n\n');
     const where = `${source.name}${rowNumber ? ` แถว ${rowNumber}` : ''}`;
@@ -195,7 +198,7 @@ export async function receiveRow(source: ISheetSource, body: { rowKey?: unknown;
     }, new Date(), { source: 'sheet', sourceRef: where });
 
     await SheetIntake.updateOne({ _id: intake!._id }, {
-      $set: { status: 'created', taskId: t._id, taskNo: t.no, department, departmentFrom: from, title: t.title, requester: requester.slice(0, 100), error: '', ...ai },
+      $set: { status: 'created', taskId: t._id, taskNo: t.no, department, departmentFrom: from, title: t.title, requester: requester.slice(0, 100), alertFields, error: '', ...ai },
     });
     void flushSheetAlerts(); // tell the department now; the loop retries if this push fails
     return { no: t.no, department, duplicate: false };
@@ -223,7 +226,11 @@ export async function flushSheetAlerts(): Promise<void> {
       const src = r.sourceId as unknown as { name: string } | null;
       if (!t || !r.department) return [];
       const urgent = t.priority === 'URGENT' || t.priority === 'HIGH' ? ' ⚠️ด่วน' : '';
-      return [{ department: r.department, id: r._id as Types.ObjectId, text: `🆕 #${t.no} ${t.title}${r.requester ? ` (${r.requester})` : ''} — ชีต ${src?.name ?? ''}${r.rowNumber ? ` แถว ${r.rowNumber}` : ''}${urgent}` }];
+      const where = `ชีต ${src?.name ?? ''}${r.rowNumber ? ` แถว ${r.rowNumber}` : ''}`;
+      const text = r.alertFields?.length
+        ? `🆕 #${t.no}${urgent} (${where})\n${r.alertFields.map((f) => `   ${f.k}: ${f.v}`).join('\n')}`
+        : `🆕 #${t.no} ${t.title}${r.requester ? ` (${r.requester})` : ''} — ${where}${urgent}`;
+      return [{ department: r.department, id: r._id as Types.ObjectId, text }];
     });
     const s = await getTriageSettings();
     const sent = await pushDepartmentAlerts(alerts, { appBaseUrl: s.appBaseUrl, tag: '(จากชีต)' });

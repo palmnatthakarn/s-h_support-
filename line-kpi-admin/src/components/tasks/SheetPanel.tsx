@@ -112,6 +112,9 @@ function sendRows_(onlyRow) {
 `;
 }
 
+/** "DATE, Job Order No." → ['DATE', 'Job Order No.'] */
+const splitCols = (t: string) => t.split(',').map((x) => x.trim()).filter(Boolean);
+
 /** "งานจาก Google Sheets" on the team page (task 041) */
 export function SheetPanel({ departments, flash, onError }: {
   departments: DepartmentInfo[]; flash: (t: string) => void; onError: (e: string) => void;
@@ -222,12 +225,12 @@ function SourceCard({ s, base, busy, departments, token, save, newToken, remove 
   s: SheetSourceInfo; base: string; busy: boolean; departments: DepartmentInfo[]; token: string;
   save: (body: Partial<SheetSourceInfo>) => void; newToken: () => void; remove: () => void;
 }) {
-  const [v, setV] = useState({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, columns: { ...s.columns } });
+  const [v, setV] = useState({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, alertText: s.alertColumns.join(', '), columns: { ...s.columns } });
   useEffect(() => {
-    setV({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, columns: { ...s.columns } });
+    setV({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, alertText: s.alertColumns.join(', '), columns: { ...s.columns } });
   }, [s]);
   const [copied, setCopied] = useState('');
-  const dirty = v.name !== s.name || v.enabled !== s.enabled || v.useAi !== s.useAi || v.defaultDepartment !== s.defaultDepartment || v.sheetUrl !== s.sheetUrl
+  const dirty = v.name !== s.name || v.enabled !== s.enabled || v.useAi !== s.useAi || v.defaultDepartment !== s.defaultDepartment || v.sheetUrl !== s.sheetUrl || splitCols(v.alertText).join('|') !== s.alertColumns.join('|')
     || (Object.keys(COLUMN_LABEL) as SheetColumnKey[]).some((k) => v.columns[k] !== s.columns[k]);
   const url = base ? `${base}/webhook/sheets/${s.id}` : '';
   const script = appsScript(url || 'ตั้งที่อยู่สาธารณะด้านบนก่อน', token, s.sheetGid);
@@ -262,6 +265,12 @@ function SourceCard({ s, base, busy, departments, token, save, newToken, remove 
         <input className={`${field} flex-1 min-w-[16rem]`} placeholder="https://docs.google.com/spreadsheets/d/…/edit#gid=…" value={v.sheetUrl}
           onChange={(e) => setV({ ...v, sheetUrl: e.target.value })} />
         {s.sheetUrl && <a className="text-xs text-primary" href={s.sheetUrl} target="_blank" rel="noreferrer">เปิดชีต</a>}
+      </label>
+
+      <label className="flex flex-wrap items-center gap-1.5 text-sm">
+        <span className="text-xs text-on-surface-variant">คอลัมน์ที่แสดงในข้อความ LINE (คั่นด้วย , ตามลำดับ · ว่าง = หัวข้อ + ผู้แจ้ง)</span>
+        <input className={`${field} flex-1 min-w-[16rem]`} placeholder="เช่น DATE, Job Order No., ลูกค้า, รายการ" value={v.alertText}
+          onChange={(e) => setV({ ...v, alertText: e.target.value })} />
       </label>
 
       <div>
@@ -310,7 +319,7 @@ function SourceCard({ s, base, busy, departments, token, save, newToken, remove 
         <Btn disabled={!url} onClick={() => copy(script, 'คัดลอกสคริปต์แล้ว')}>คัดลอกสคริปต์</Btn>
         <Btn disabled={busy} onClick={newToken}>สร้างรหัสลับใหม่</Btn>
         <Btn kind="danger" disabled={busy} onClick={remove}>ลบ</Btn>
-        <Btn kind="primary" disabled={busy || !dirty || !v.name.trim()} onClick={() => save(v)}>บันทึก</Btn>
+        <Btn kind="primary" disabled={busy || !dirty || !v.name.trim()} onClick={() => { const { alertText, ...rest } = v; save({ ...rest, alertColumns: splitCols(alertText) }); }}>บันทึก</Btn>
       </div>
     </div>
   );

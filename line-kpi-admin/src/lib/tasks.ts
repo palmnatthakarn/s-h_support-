@@ -200,6 +200,8 @@ export interface SheetSourceInfo {
   useAi: boolean;
   defaultDepartment: Department;
   sheetUrl: string;
+  /** headers shown in the LINE alert, in order */
+  alertColumns: string[];
   sheetGid: number | null;
   lastHeaders: string[];
   lastReceivedAt: string | null;
