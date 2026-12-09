@@ -18,7 +18,9 @@ const COLUMN_LABEL: Record<SheetColumnKey, string> = {
 const FROM_LABEL = { column: 'จากคอลัมน์', ai: 'AI เลือก', default: 'ฝ่ายตั้งต้น' } as const;
 
 /** Apps Script the user pastes into the sheet (Extensions → Apps Script). The secret is pasted by the user. */
-export function appsScript(url: string, token: string, gid: number | null): string {
+export interface DateFill { header: string; column: string; requires: string[] }
+
+export function appsScript(url: string, token: string, gid: number | null, date: DateFill): string {
   return `// ส่งแถวใหม่ในชีตนี้ไปเป็นงานในบอร์ดงาน (SMLLineCRM)
 // วิธีติดตั้ง: วางทั้งหมดนี้แทนโค้ดเดิม → บันทึก → เลือกฟังก์ชัน setup → กด Run → อนุญาตสิทธิ์
 const WEBHOOK_URL = '${url}';
@@ -26,6 +28,10 @@ const TOKEN = '${token || 'วางรหัสลับที่นี่'}';
 const SHEET_GID = ${gid ?? 'null'};  // รับงานเฉพาะแท็บนี้ (gid ในลิงก์ของแท็บ)
 const STATUS_HEADER = 'เลขงาน';  // สคริปต์เขียนเลขงานกลับในคอลัมน์นี้ แถวที่มี #เลข แล้วจะไม่ถูกส่งซ้ำ
 const OLD_MARK = 'ข้อมูลเดิม';     // แถวที่มีอยู่ก่อนติดตั้ง: ไม่ส่ง (ลบคำนี้ออกถ้าอยากให้แถวนั้นเข้าเป็นงาน)
+// วันที่: แถวที่ช่องวันที่ว่าง แต่คอลัมน์ใน DATE_FILL_REQUIRES กรอกครบ ใช้วันที่ล่าสุดที่อยู่ด้านบน (ถือว่าเป็นวันเดียวกัน)
+const DATE_HEADER = ${JSON.stringify(date.header || 'DATE')};
+const DATE_COLUMN = ${JSON.stringify(date.column.toUpperCase())};  // ใช้คอลัมน์นี้เป็นวันที่เมื่อหัวคอลัมน์ว่าง ('' = ไม่ใช้)
+const DATE_FILL_REQUIRES = ${JSON.stringify(date.requires)};
 
 // รันครั้งเดียวตอนติดตั้ง: แถวที่มีอยู่แล้วทั้งหมดถูกทำเครื่องหมาย "ข้อมูลเดิม" แล้วเริ่มรับเฉพาะแถวใหม่
 function setup() {
@@ -52,6 +58,22 @@ function tab_() {
   return sh;
 }
 
+// ตำแหน่งคอลัมน์วันที่ (-1 = ไม่มี); หัวคอลัมน์ว่างในคอลัมน์ DATE_COLUMN จะถูกเรียกว่า DATE_HEADER
+function dateCol_(headers) {
+  let i = headers.indexOf(DATE_HEADER);
+  if (i < 0 && DATE_COLUMN) {
+    let n = 0;
+    for (let k = 0; k < DATE_COLUMN.length; k++) n = n * 26 + (DATE_COLUMN.charCodeAt(k) - 64);
+    if (n >= 1 && !headers[n - 1]) { i = n - 1; headers[i] = DATE_HEADER; }
+  }
+  return i;
+}
+
+function dateAbove_(data, r, dc) {
+  for (let k = r - 1; k >= 1; k--) if (data[k][dc] !== '') return data[k][dc];
+  return '';
+}
+
 function statusCol_(sh, data) {
   const headers = data[0].map(function (h) { return String(h).trim(); });
   let col = headers.indexOf(STATUS_HEADER);
@@ -76,6 +98,7 @@ function sendRows_(onlyRow) {
     if (data.length < 2) return;
     const headers = data[0].map(function (h) { return String(h).trim(); });
     const col = statusCol_(sh, data);
+    const dc = dateCol_(headers);
     const cache = CacheService.getScriptCache();
     const first = onlyRow ? Math.max(1, onlyRow - 1) : 1;
     const last = onlyRow ? Math.min(onlyRow, data.length) : data.length;
@@ -85,6 +108,13 @@ function sendRows_(onlyRow) {
       const row = {};
       headers.forEach(function (h, i) { if (h && i !== col && data[r][i] !== '') row[h] = data[r][i]; });
       if (!Object.keys(row).length) continue;
+      if (dc >= 0 && data[r][dc] === '' && DATE_FILL_REQUIRES.length && DATE_FILL_REQUIRES.every(function (h) {
+        const j = headers.indexOf(h);
+        return j >= 0 && data[r][j] !== '';
+      })) {
+        const d = dateAbove_(data, r, dc);
+        if (d) row[DATE_HEADER] = d;
+      }
       const json = JSON.stringify(row);
       const hash = Utilities.base64EncodeWebSafe(
         Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, json, Utilities.Charset.UTF_8));
@@ -225,15 +255,16 @@ function SourceCard({ s, base, busy, departments, token, save, newToken, remove 
   s: SheetSourceInfo; base: string; busy: boolean; departments: DepartmentInfo[]; token: string;
   save: (body: Partial<SheetSourceInfo>) => void; newToken: () => void; remove: () => void;
 }) {
-  const [v, setV] = useState({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, alertText: s.alertColumns.join(', '), columns: { ...s.columns } });
+  const [v, setV] = useState({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, alertText: s.alertColumns.join(', '), dateHeader: s.dateHeader, dateColumn: s.dateColumn, fillText: s.dateFillRequires.join(', '), columns: { ...s.columns } });
   useEffect(() => {
-    setV({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, alertText: s.alertColumns.join(', '), columns: { ...s.columns } });
+    setV({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, alertText: s.alertColumns.join(', '), dateHeader: s.dateHeader, dateColumn: s.dateColumn, fillText: s.dateFillRequires.join(', '), columns: { ...s.columns } });
   }, [s]);
   const [copied, setCopied] = useState('');
   const dirty = v.name !== s.name || v.enabled !== s.enabled || v.useAi !== s.useAi || v.defaultDepartment !== s.defaultDepartment || v.sheetUrl !== s.sheetUrl || splitCols(v.alertText).join('|') !== s.alertColumns.join('|')
+    || v.dateHeader !== s.dateHeader || v.dateColumn !== s.dateColumn || splitCols(v.fillText).join('|') !== s.dateFillRequires.join('|')
     || (Object.keys(COLUMN_LABEL) as SheetColumnKey[]).some((k) => v.columns[k] !== s.columns[k]);
   const url = base ? `${base}/webhook/sheets/${s.id}` : '';
-  const script = appsScript(url || 'ตั้งที่อยู่สาธารณะด้านบนก่อน', token, s.sheetGid);
+  const script = appsScript(url || 'ตั้งที่อยู่สาธารณะด้านบนก่อน', token, s.sheetGid, { header: s.dateHeader, column: s.dateColumn, requires: s.dateFillRequires });
   const listId = `heads-${s.id}`;
 
   async function copy(text: string, what: string) {
@@ -272,6 +303,16 @@ function SourceCard({ s, base, busy, departments, token, save, newToken, remove 
         <input className={`${field} flex-1 min-w-[16rem]`} placeholder="เช่น DATE, Job Order No., ลูกค้า, รายการ" value={v.alertText}
           onChange={(e) => setV({ ...v, alertText: e.target.value })} />
       </label>
+
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-xs text-on-surface-variant">วันที่: หัวคอลัมน์</span>
+        <input className={`${field} w-28`} value={v.dateHeader} onChange={(e) => setV({ ...v, dateHeader: e.target.value })} aria-label="หัวคอลัมน์วันที่" />
+        <span className="text-xs text-on-surface-variant">ถ้าหัวว่างใช้คอลัมน์</span>
+        <input className={`${field} w-14`} placeholder="A" value={v.dateColumn} maxLength={2} onChange={(e) => setV({ ...v, dateColumn: e.target.value })} aria-label="ตัวอักษรคอลัมน์วันที่" />
+        <span className="text-xs text-on-surface-variant">ช่องวันที่ว่างแต่คอลัมน์เหล่านี้ครบ → ใช้วันที่ล่าสุดด้านบน</span>
+        <input className={`${field} flex-1 min-w-[14rem]`} placeholder="เช่น Job Order No., ลูกค้า, รายการ" value={v.fillText} onChange={(e) => setV({ ...v, fillText: e.target.value })} aria-label="คอลัมน์ที่ต้องครบ" />
+        <span className="w-full text-[11px] text-on-surface-variant">ตั้งค่าวันที่อยู่ในสคริปต์ของชีต — แก้แล้วต้องคัดลอกสคริปต์ไปวางใหม่</span>
+      </div>
 
       <div>
         <p className="text-xs text-on-surface-variant mb-1">
@@ -319,7 +360,7 @@ function SourceCard({ s, base, busy, departments, token, save, newToken, remove 
         <Btn disabled={!url} onClick={() => copy(script, 'คัดลอกสคริปต์แล้ว')}>คัดลอกสคริปต์</Btn>
         <Btn disabled={busy} onClick={newToken}>สร้างรหัสลับใหม่</Btn>
         <Btn kind="danger" disabled={busy} onClick={remove}>ลบ</Btn>
-        <Btn kind="primary" disabled={busy || !dirty || !v.name.trim()} onClick={() => { const { alertText, ...rest } = v; save({ ...rest, alertColumns: splitCols(alertText) }); }}>บันทึก</Btn>
+        <Btn kind="primary" disabled={busy || !dirty || !v.name.trim()} onClick={() => { const { alertText, fillText, ...rest } = v; save({ ...rest, alertColumns: splitCols(alertText), dateFillRequires: splitCols(fillText) }); }}>บันทึก</Btn>
       </div>
     </div>
   );

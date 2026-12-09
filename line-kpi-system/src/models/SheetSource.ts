@@ -32,6 +32,10 @@ export interface ISheetSource extends Document {
   /** Headers of the last row received (for the column pickers) */
   /** Columns shown, in this order, under each task in the LINE alert (header names) */
   alertColumns: string[];
+  /** Date column for the script's fill-down: header name, letter used when that header cell is blank, columns that must be filled */
+  dateHeader: string;
+  dateColumn: string;
+  dateFillRequires: string[];
   lastHeaders: string[];
   lastReceivedAt: Date | null;
   createdAt: Date;
@@ -56,6 +60,9 @@ const sheetSourceSchema = new Schema<ISheetSource>(
     useAi: { type: Boolean, default: true },
     defaultDepartment: { type: String, enum: DEPARTMENTS, default: 'CS' },
     alertColumns: { type: [String], default: [] },
+    dateHeader: { type: String, default: 'DATE' },
+    dateColumn: { type: String, default: '' },
+    dateFillRequires: { type: [String], default: [] },
     lastHeaders: { type: [String], default: [] },
     lastReceivedAt: { type: Date, default: null },
   },

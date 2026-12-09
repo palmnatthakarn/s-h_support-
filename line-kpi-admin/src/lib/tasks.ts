@@ -202,6 +202,9 @@ export interface SheetSourceInfo {
   sheetUrl: string;
   /** headers shown in the LINE alert, in order */
   alertColumns: string[];
+  dateHeader: string;
+  dateColumn: string;
+  dateFillRequires: string[];
   sheetGid: number | null;
   lastHeaders: string[];
   lastReceivedAt: string | null;
