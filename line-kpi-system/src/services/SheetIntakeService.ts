@@ -226,10 +226,12 @@ export async function flushSheetAlerts(): Promise<void> {
       const src = r.sourceId as unknown as { name: string } | null;
       if (!t || !r.department) return [];
       const urgent = t.priority === 'URGENT' || t.priority === 'HIGH' ? ' ⚠️ด่วน' : '';
-      const where = `ชีต ${src?.name ?? ''}${r.rowNumber ? ` แถว ${r.rowNumber}` : ''}`;
+      // "ชีต <name> แถว N" — no task number, no brackets (asked 2026-12-09)
+      const name = src?.name ?? '';
+      const where = `${name.startsWith('ชีต') ? '' : 'ชีต '}${name}${r.rowNumber ? ` แถว ${r.rowNumber}` : ''}`;
       const text = r.alertFields?.length
-        ? `🆕 #${t.no}${urgent} (${where})\n${r.alertFields.map((f) => `   ${f.k}: ${f.v}`).join('\n')}`
-        : `🆕 #${t.no} ${t.title}${r.requester ? ` (${r.requester})` : ''} — ${where}${urgent}`;
+        ? `🆕 ${where}${urgent}\n${r.alertFields.map((f) => `   ${f.k}: ${f.v}`).join('\n')}`
+        : `🆕 ${where}${urgent}\n   ${t.title}${r.requester ? ` — ${r.requester}` : ''}`;
       return [{ department: r.department, id: r._id as Types.ObjectId, text }];
     });
     const s = await getTriageSettings();
