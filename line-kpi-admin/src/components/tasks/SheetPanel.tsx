@@ -25,13 +25,38 @@ const WEBHOOK_URL = '${url}';
 const TOKEN = '${token || 'วางรหัสลับที่นี่'}';
 const SHEET_GID = ${gid ?? 'null'};  // รับงานเฉพาะแท็บนี้ (gid ในลิงก์ของแท็บ)
 const STATUS_HEADER = 'เลขงาน';  // สคริปต์เขียนเลขงานกลับในคอลัมน์นี้ แถวที่มี #เลข แล้วจะไม่ถูกส่งซ้ำ
+const OLD_MARK = 'ข้อมูลเดิม';     // แถวที่มีอยู่ก่อนติดตั้ง: ไม่ส่ง (ลบคำนี้ออกถ้าอยากให้แถวนั้นเข้าเป็นงาน)
 
+// รันครั้งเดียวตอนติดตั้ง: แถวที่มีอยู่แล้วทั้งหมดถูกทำเครื่องหมาย "ข้อมูลเดิม" แล้วเริ่มรับเฉพาะแถวใหม่
 function setup() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  const sh = tab_();
+  const data = sh.getDataRange().getDisplayValues();
+  const col = statusCol_(sh, data);
+  let marked = 0;
+  for (let r = 1; r < data.length; r++) {
+    const hasData = data[r].some(function (v, i) { return i !== col && v !== ''; });
+    if (hasData && !String(data[r][col] || '')) { sh.getRange(r + 1, col + 1).setValue(OLD_MARK); marked++; }
+  }
   const ss = SpreadsheetApp.getActive();
   ScriptApp.newTrigger('onFormSubmitSend').forSpreadsheet(ss).onFormSubmit().create();
   ScriptApp.newTrigger('sendPendingRows').timeBased().everyMinutes(1).create();
-  sendPendingRows();
+  Logger.log('ติดตั้งแล้ว · ทำเครื่องหมายข้อมูลเดิม ' + marked + ' แถว · แถวใหม่จากนี้จะเข้าเป็นงาน');
+}
+
+function tab_() {
+  const ss = SpreadsheetApp.getActive();
+  const sh = SHEET_GID === null ? ss.getSheets()[0]
+    : ss.getSheets().filter(function (s) { return s.getSheetId() === SHEET_GID; })[0];
+  if (!sh) throw new Error('ไม่พบแท็บ gid=' + SHEET_GID + ' (แท็บที่มี: ' + ss.getSheets().map(function (s) { return s.getName() + '=' + s.getSheetId(); }).join(', ') + ')');
+  return sh;
+}
+
+function statusCol_(sh, data) {
+  const headers = data[0].map(function (h) { return String(h).trim(); });
+  let col = headers.indexOf(STATUS_HEADER);
+  if (col < 0) { col = headers.length; sh.getRange(1, col + 1).setValue(STATUS_HEADER); }
+  return col;
 }
 
 // มีคนส่ง Google Form: แถวครบแล้ว ส่งทันที
@@ -46,20 +71,17 @@ function sendRows_(onlyRow) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return;
   try {
-    const ss = SpreadsheetApp.getActive();
-    const sh = SHEET_GID === null ? ss.getSheets()[0]
-      : ss.getSheets().filter(function (s) { return s.getSheetId() === SHEET_GID; })[0];
-    if (!sh) throw new Error('ไม่พบแท็บ gid=' + SHEET_GID + ' (แท็บที่มี: ' + ss.getSheets().map(function (s) { return s.getName() + '=' + s.getSheetId(); }).join(', ') + ')');
+    const sh = tab_();
     const data = sh.getDataRange().getDisplayValues();
     if (data.length < 2) return;
     const headers = data[0].map(function (h) { return String(h).trim(); });
-    let col = headers.indexOf(STATUS_HEADER);
-    if (col < 0) { col = headers.length; sh.getRange(1, col + 1).setValue(STATUS_HEADER); }
+    const col = statusCol_(sh, data);
     const cache = CacheService.getScriptCache();
     const first = onlyRow ? Math.max(1, onlyRow - 1) : 1;
     const last = onlyRow ? Math.min(onlyRow, data.length) : data.length;
     for (let r = first; r < last; r++) {
-      if (String(data[r][col] || '').charAt(0) === '#') continue;
+      const status = String(data[r][col] || '');
+      if (status.charAt(0) === '#' || status === OLD_MARK) continue;
       const row = {};
       headers.forEach(function (h, i) { if (h && i !== col && data[r][i] !== '') row[h] = data[r][i]; });
       if (!Object.keys(row).length) continue;
@@ -275,7 +297,7 @@ function SourceCard({ s, base, busy, departments, token, save, newToken, remove 
         <ol className="list-decimal pl-5 text-xs text-on-surface-variant space-y-0.5 my-2">
           <li>เปิดชีต → เมนู ส่วนขยาย (Extensions) → Apps Script</li>
           <li>ลบโค้ดเดิม วางสคริปต์ด้านล่าง {token ? '' : 'แล้วแทน "วางรหัสลับที่นี่" ด้วยรหัสลับของแหล่งนี้'}</li>
-          <li>กดบันทึก → เลือกฟังก์ชัน <b>setup</b> → Run → อนุญาตสิทธิ์ที่ Google ถาม</li>
+          <li>กดบันทึก → เลือกฟังก์ชัน <b>setup</b> → Run → อนุญาตสิทธิ์ที่ Google ถาม (แถวที่มีอยู่แล้วจะถูกทำเครื่องหมาย &quot;ข้อมูลเดิม&quot; และไม่เข้าเป็นงาน)</li>
           <li>เพิ่มแถวทดสอบ ภายใน 1–2 นาทีคอลัมน์ &quot;เลขงาน&quot; จะขึ้น #เลข และงานขึ้นบอร์ด</li>
         </ol>
         <textarea readOnly className={`${field} w-full h-48 font-mono text-[11px]`} value={script} onFocus={(e) => e.currentTarget.select()} />
