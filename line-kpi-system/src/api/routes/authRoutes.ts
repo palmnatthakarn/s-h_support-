@@ -5,6 +5,8 @@ import { AdminUser, getEffectivePermissions, type IAdminUser } from '../../model
 import { PermissionGroup } from '../../models/PermissionGroup';
 import { config } from '../../config';
 import { jwtAuth } from '../middleware/jwtAuth';
+import { Employee } from '../../models/Employee';
+import { groupScope } from '../../services/GroupScope';
 
 export const authRoutes = Router();
 
@@ -162,11 +164,16 @@ authRoutes.get('/me', jwtAuth, async (req: Request, res: Response) => {
 
     const permissions = getEffectivePermissions(user, group);
 
+    // Which LINE groups this login sees (plan 043) — drives the "ask an admin to link you" banner
+    const scope = await groupScope(req);
+    const emp = user.employeeId ? await Employee.findById(user.employeeId).select('name').lean() : null;
     res.json({
       username: user.username,
       displayName: user.displayName,
       isSuperAdmin: user.isSuperAdmin,
       permissions,
+      groupAccess: scope === null ? 'all' : scope.length ? 'some' : 'none',
+      employeeName: emp?.name ?? null,
     });
   } catch (err) {
     console.error('[authRoutes] me error:', err);

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Menu, BarChart2 } from 'lucide-react';
 import { Sidebar } from "@/components/Sidebar";
+import { GroupAccessBanner } from "@/components/GroupAccessBanner";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -38,6 +39,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         <main className="flex-1 overflow-y-auto min-h-0">
+          <GroupAccessBanner />
           {children}
         </main>
       </div>

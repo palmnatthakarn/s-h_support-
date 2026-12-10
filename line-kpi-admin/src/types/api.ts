@@ -281,6 +281,9 @@ export interface UserInfo {
   displayName: string;
   isSuperAdmin: boolean;
   permissions: PermissionKey[];
+  /** From /auth/me only: which LINE groups this login sees (plan 043) */
+  groupAccess?: 'all' | 'some' | 'none';
+  employeeName?: string | null;
 }
 
 export interface PermissionGroup {
