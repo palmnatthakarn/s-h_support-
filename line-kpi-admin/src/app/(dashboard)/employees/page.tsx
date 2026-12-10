@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Power, KeyRound, Mail } from 'lucide-react';
+import { Plus, Pencil, Power, KeyRound, Mail, RefreshCw } from 'lucide-react';
 import { employeesApi, adminUsersApi, permissionGroupsApi } from '@/lib/api';
 import { formatDate, maskLineId } from '@/lib/utils';
 import type { AdminUser, Employee, PermissionGroup } from '@/types/api';
@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AssistantLoginDialog } from './AssistantLoginDialog';
 import { WebLoginDialog } from './WebLoginDialog';
+import { SyncFromChatDialog } from './SyncFromChatDialog';
 
 const emptyForm = {
   lineUserId: '',
@@ -34,6 +35,7 @@ export default function EmployeesPage() {
   const [submitting, setSubmitting] = useState(false);
   const [loginFor, setLoginFor] = useState<Employee | null>(null);
   const [webFor, setWebFor] = useState<Employee | null>(null);
+  const [syncOpen, setSyncOpen] = useState(false);
   // Web logins + permission groups: only for people who may manage users (else the Gmail column hides)
   const [logins, setLogins] = useState<AdminUser[] | null>(null);
   const [permGroups, setPermGroups] = useState<PermissionGroup[]>([]);
@@ -132,10 +134,16 @@ export default function EmployeesPage() {
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-headline font-extrabold text-on-surface">พนักงาน</h1>
+        <div className="flex items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => setSyncOpen(true)} className="rounded-xl font-bold">
+          <RefreshCw className="h-4 w-4 mr-1" />
+          ซิงค์จากแชท
+        </Button>
         <Button size="sm" onClick={openCreate} className="bg-primary text-on-primary rounded-xl font-bold hover:shadow-lg hover:shadow-primary/20 transition-all active:scale-95">
           <Plus className="h-4 w-4 mr-1" />
           เพิ่ม
         </Button>
+        </div>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent className="bg-surface-container-lowest border-surface-container-high rounded-3xl">
             <DialogHeader>
@@ -340,6 +348,7 @@ export default function EmployeesPage() {
       )}
 
       <AssistantLoginDialog employee={loginFor} onClose={() => setLoginFor(null)} onSaved={fetchEmployees} />
+      <SyncFromChatDialog open={syncOpen} onClose={() => setSyncOpen(false)} onSaved={fetchEmployees} />
       <WebLoginDialog
         employee={webFor}
         login={logins?.find((x) => x.employeeId === webFor?._id)}

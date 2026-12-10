@@ -18,6 +18,16 @@ export interface LineOa {
   updatedAt: string;
 }
 
+/** Someone who wrote in a LINE group but is not an employee yet */
+export interface EmployeeCandidate {
+  lineUserId: string;
+  name: string;
+  messageCount: number;
+  lastAt: string;
+  groups: { _id: string; name: string }[];
+  likelyStaff: boolean;
+}
+
 export interface Employee {
   _id: string;
   lineUserId: string;

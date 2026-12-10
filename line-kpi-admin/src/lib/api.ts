@@ -103,6 +103,14 @@ export const oasApi = {
 // ---- Employees ----
 export const employeesApi = {
   list: () => apiFetch<import('@/types/api').Employee[]>(`${P}/employees`),
+  /** LINE senders who are not employees yet ("ซิงค์จากแชท") */
+  candidates: (days = 90) =>
+    apiFetch<import('@/types/api').EmployeeCandidate[]>(`${P}/employees/candidates?days=${days}`),
+  bulkAdd: (items: { lineUserId: string; name: string; department?: string }[]) =>
+    apiFetch<{ created: { _id: string; name: string; employeeCode: string }[]; skipped: string[] }>(`${P}/employees/bulk`, {
+      method: 'POST',
+      body: JSON.stringify({ items }),
+    }),
   create: (body: { lineUserId: string; name: string; employeeCode: string; department?: string }) =>
     apiFetch(`${P}/employees`, { method: 'POST', body: JSON.stringify(body) }),
   update: (id: string, body: Partial<import('@/types/api').Employee>) =>
