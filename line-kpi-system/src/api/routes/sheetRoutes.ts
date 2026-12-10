@@ -23,12 +23,12 @@ const COLUMN_KEYS = ['title', 'detail', 'requester', 'department', 'priority'] a
 function view(s: unknown) {
   const x = s as unknown as {
     _id: unknown; name: string; enabled: boolean; tokenHint: string; columns: Record<string, string>;
-    useAi: boolean; defaultDepartment: string; sheetUrl: string; sheetGid: number | null; alertColumns: string[]; dateHeader: string; dateColumn: string; dateFillRequires: string[]; lastHeaders: string[]; lastReceivedAt: Date | null; createdAt: Date;
+    useAi: boolean; lockDepartment?: boolean; defaultDepartment: string; sheetUrl: string; sheetGid: number | null; alertColumns: string[]; dateHeader: string; dateColumn: string; dateFillRequires: string[]; lastHeaders: string[]; lastReceivedAt: Date | null; createdAt: Date;
   };
   return {
     id: String(x._id), name: x.name, enabled: x.enabled, tokenHint: x.tokenHint,
     columns: Object.fromEntries(COLUMN_KEYS.map((k) => [k, x.columns?.[k] ?? ''])),
-    useAi: x.useAi, defaultDepartment: x.defaultDepartment, sheetUrl: x.sheetUrl ?? '', sheetGid: x.sheetGid ?? null, alertColumns: x.alertColumns ?? [], dateHeader: x.dateHeader ?? 'DATE', dateColumn: x.dateColumn ?? '', dateFillRequires: x.dateFillRequires ?? [], lastHeaders: x.lastHeaders ?? [],
+    useAi: x.useAi, lockDepartment: x.lockDepartment !== false, defaultDepartment: x.defaultDepartment, sheetUrl: x.sheetUrl ?? '', sheetGid: x.sheetGid ?? null, alertColumns: x.alertColumns ?? [], dateHeader: x.dateHeader ?? 'DATE', dateColumn: x.dateColumn ?? '', dateFillRequires: x.dateFillRequires ?? [], lastHeaders: x.lastHeaders ?? [],
     lastReceivedAt: x.lastReceivedAt, createdAt: x.createdAt,
   };
 }
@@ -43,6 +43,7 @@ function fields(b: Record<string, unknown>): Record<string, unknown> {
   }
   if (b.enabled !== undefined) set.enabled = b.enabled === true;
   if (b.useAi !== undefined) set.useAi = b.useAi === true;
+  if (b.lockDepartment !== undefined) set.lockDepartment = b.lockDepartment === true;
   if (b.defaultDepartment !== undefined) {
     if (!isDepartment(b.defaultDepartment)) throw new HttpError(400, 'ฝ่ายตั้งต้นไม่ถูกต้อง');
     set.defaultDepartment = b.defaultDepartment;

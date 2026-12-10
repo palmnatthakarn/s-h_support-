@@ -198,6 +198,8 @@ export interface SheetSourceInfo {
   tokenHint: string;
   columns: Record<SheetColumnKey, string>;
   useAi: boolean;
+  /** every row of this tab goes to defaultDepartment */
+  lockDepartment: boolean;
   defaultDepartment: Department;
   sheetUrl: string;
   /** headers shown in the LINE alert, in order */
@@ -218,7 +220,7 @@ export interface SheetIntakeRow {
   taskId: string;
   taskNo: number | null;
   department: Department | null;
-  departmentFrom: 'column' | 'ai' | 'default' | null;
+  departmentFrom: 'tab' | 'column' | 'ai' | 'default' | null;
   title: string;
   requester: string;
   error: string;

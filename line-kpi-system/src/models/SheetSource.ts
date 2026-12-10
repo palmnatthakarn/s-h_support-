@@ -27,6 +27,8 @@ export interface ISheetSource extends Document {
   sheetGid: number | null;
   /** When the department column is empty or unknown: ask AI first */
   useAi: boolean;
+  /** Every row of this tab belongs to defaultDepartment (one tab = one department); AI only writes the title/category */
+  lockDepartment: boolean;
   /** Used when there is no department column value and AI is off, failed or unsure */
   defaultDepartment: Department;
   /** Headers of the last row received (for the column pickers) */
@@ -58,6 +60,7 @@ const sheetSourceSchema = new Schema<ISheetSource>(
     sheetUrl: { type: String, default: '' },
     sheetGid: { type: Number, default: null },
     useAi: { type: Boolean, default: true },
+    lockDepartment: { type: Boolean, default: true },
     defaultDepartment: { type: String, enum: DEPARTMENTS, default: 'CS' },
     alertColumns: { type: [String], default: [] },
     dateHeader: { type: String, default: 'DATE' },
@@ -73,7 +76,7 @@ export const SheetSource = model<ISheetSource>('SheetSource', sheetSourceSchema)
 
 /** One received row. Unique per (source, rowKey): a row sent twice gets the same task back. */
 export type IntakeStatus = 'processing' | 'created' | 'failed';
-export type DeptFrom = 'column' | 'ai' | 'default';
+export type DeptFrom = 'tab' | 'column' | 'ai' | 'default';
 
 export interface ISheetIntake extends Document {
   sourceId: Types.ObjectId;
@@ -106,7 +109,7 @@ const sheetIntakeSchema = new Schema<ISheetIntake>(
     taskId: { type: Schema.Types.ObjectId, ref: 'Task', default: null },
     taskNo: { type: Number, default: null },
     department: { type: String, enum: [...DEPARTMENTS, null], default: null },
-    departmentFrom: { type: String, enum: ['column', 'ai', 'default', null], default: null },
+    departmentFrom: { type: String, enum: ['tab', 'column', 'ai', 'default', null], default: null },
     title: { type: String, default: '' },
     requester: { type: String, default: '' },
     alertFields: { type: [{ k: String, v: String, _id: false }], default: [] },

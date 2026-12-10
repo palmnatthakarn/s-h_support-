@@ -15,7 +15,7 @@ const COLUMN_LABEL: Record<SheetColumnKey, string> = {
   department: 'ฝ่าย',
   priority: 'ความเร่งด่วน',
 };
-const FROM_LABEL = { column: 'จากคอลัมน์', ai: 'AI เลือก', default: 'ฝ่ายตั้งต้น' } as const;
+const FROM_LABEL = { tab: 'ตามแท็บ', column: 'จากคอลัมน์', ai: 'AI เลือก', default: 'ฝ่ายตั้งต้น' } as const;
 
 /** Apps Script the user pastes into the sheet (Extensions → Apps Script). The secret is pasted by the user. */
 export interface DateFill { header: string; column: string; requires: string[] }
@@ -255,12 +255,12 @@ function SourceCard({ s, base, busy, departments, token, save, newToken, remove 
   s: SheetSourceInfo; base: string; busy: boolean; departments: DepartmentInfo[]; token: string;
   save: (body: Partial<SheetSourceInfo>) => void; newToken: () => void; remove: () => void;
 }) {
-  const [v, setV] = useState({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, alertText: s.alertColumns.join(', '), dateHeader: s.dateHeader, dateColumn: s.dateColumn, fillText: s.dateFillRequires.join(', '), columns: { ...s.columns } });
+  const [v, setV] = useState({ name: s.name, enabled: s.enabled, useAi: s.useAi, lockDepartment: s.lockDepartment, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, alertText: s.alertColumns.join(', '), dateHeader: s.dateHeader, dateColumn: s.dateColumn, fillText: s.dateFillRequires.join(', '), columns: { ...s.columns } });
   useEffect(() => {
-    setV({ name: s.name, enabled: s.enabled, useAi: s.useAi, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, alertText: s.alertColumns.join(', '), dateHeader: s.dateHeader, dateColumn: s.dateColumn, fillText: s.dateFillRequires.join(', '), columns: { ...s.columns } });
+    setV({ name: s.name, enabled: s.enabled, useAi: s.useAi, lockDepartment: s.lockDepartment, defaultDepartment: s.defaultDepartment, sheetUrl: s.sheetUrl, alertText: s.alertColumns.join(', '), dateHeader: s.dateHeader, dateColumn: s.dateColumn, fillText: s.dateFillRequires.join(', '), columns: { ...s.columns } });
   }, [s]);
   const [copied, setCopied] = useState('');
-  const dirty = v.name !== s.name || v.enabled !== s.enabled || v.useAi !== s.useAi || v.defaultDepartment !== s.defaultDepartment || v.sheetUrl !== s.sheetUrl || splitCols(v.alertText).join('|') !== s.alertColumns.join('|')
+  const dirty = v.name !== s.name || v.enabled !== s.enabled || v.useAi !== s.useAi || v.lockDepartment !== s.lockDepartment || v.defaultDepartment !== s.defaultDepartment || v.sheetUrl !== s.sheetUrl || splitCols(v.alertText).join('|') !== s.alertColumns.join('|')
     || v.dateHeader !== s.dateHeader || v.dateColumn !== s.dateColumn || splitCols(v.fillText).join('|') !== s.dateFillRequires.join('|')
     || (Object.keys(COLUMN_LABEL) as SheetColumnKey[]).some((k) => v.columns[k] !== s.columns[k]);
   const url = base ? `${base}/webhook/sheets/${s.id}` : '';
@@ -282,13 +282,14 @@ function SourceCard({ s, base, busy, departments, token, save, newToken, remove 
       <div className="flex flex-wrap items-center gap-3">
         <input className={`${field} w-56 font-semibold`} value={v.name} maxLength={60} onChange={(e) => setV({ ...v, name: e.target.value })} aria-label="ชื่อชีต" />
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.enabled} onChange={(e) => setV({ ...v, enabled: e.target.checked })} /> รับงาน</label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.useAi} onChange={(e) => setV({ ...v, useAi: e.target.checked })} /> ให้ AI เลือกฝ่าย/เขียนหัวข้อเมื่อชีตไม่บอก</label>
         <label className="flex items-center gap-1.5 text-sm">
-          <span className="text-xs text-on-surface-variant">ฝ่ายตั้งต้น</span>
+          <span className="text-xs text-on-surface-variant">{v.lockDepartment ? 'ฝ่ายของแท็บนี้' : 'ฝ่ายตั้งต้น'}</span>
           <select className={field} value={v.defaultDepartment} onChange={(e) => setV({ ...v, defaultDepartment: e.target.value as Department })}>
             {DEPARTMENTS.map((d) => <option key={d} value={d}>{departments.find((x) => x.code === d)?.name ?? d}</option>)}
           </select>
         </label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.lockDepartment} onChange={(e) => setV({ ...v, lockDepartment: e.target.checked })} /> ทุกแถวในแท็บนี้เป็นงานฝ่ายนี้</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.useAi} onChange={(e) => setV({ ...v, useAi: e.target.checked })} /> {v.lockDepartment ? 'ให้ AI เขียนหัวข้อ/เลือกประเภทปัญหา' : 'ให้ AI เลือกฝ่าย/เขียนหัวข้อเมื่อชีตไม่บอก'}</label>
       </div>
 
       <label className="flex flex-wrap items-center gap-1.5 text-sm">

@@ -382,7 +382,7 @@ export const tasksApi = {
     apiFetch<{ ok: boolean }>(`${P}/tasks/sheets/settings`, { method: 'PUT', body: JSON.stringify({ webhookBaseUrl }) }),
   addSheet: (body: { name: string; defaultDepartment: string; sheetUrl?: string }) =>
     apiFetch<{ source: import('@/lib/tasks').SheetSourceInfo; token: string }>(`${P}/tasks/sheets`, { method: 'POST', body: JSON.stringify(body) }),
-  saveSheet: (id: string, body: Partial<Pick<import('@/lib/tasks').SheetSourceInfo, 'name' | 'enabled' | 'columns' | 'useAi' | 'defaultDepartment' | 'sheetUrl' | 'alertColumns' | 'dateHeader' | 'dateColumn' | 'dateFillRequires'>>) =>
+  saveSheet: (id: string, body: Partial<Pick<import('@/lib/tasks').SheetSourceInfo, 'name' | 'enabled' | 'columns' | 'useAi' | 'lockDepartment' | 'defaultDepartment' | 'sheetUrl' | 'alertColumns' | 'dateHeader' | 'dateColumn' | 'dateFillRequires'>>) =>
     apiFetch<{ ok: boolean }>(`${P}/tasks/sheets/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   newSheetToken: (id: string) => apiFetch<{ token: string }>(`${P}/tasks/sheets/${id}/token`, { method: 'POST', body: '{}' }),
   deleteSheet: (id: string) => apiFetch<{ ok: boolean }>(`${P}/tasks/sheets/${id}`, { method: 'DELETE' }),

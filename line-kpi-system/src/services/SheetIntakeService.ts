@@ -154,8 +154,9 @@ export async function receiveRow(source: ISheetSource, body: { rowKey?: unknown;
   try {
     const departments = await Department.find().select('code name').sort({ code: 1 }).lean();
     const c = source.columns;
-    let department = matchDepartment(pick(row, c.department), departments);
-    let from: DeptFrom = 'column';
+    const locked = source.lockDepartment !== false;
+    let department = locked ? source.defaultDepartment : matchDepartment(pick(row, c.department), departments);
+    let from: DeptFrom = locked ? 'tab' : 'column';
     let title = pick(row, c.title);
     let summary = '';
     let categoryCode = '';
@@ -167,7 +168,13 @@ export async function receiveRow(source: ISheetSource, body: { rowKey?: unknown;
       try {
         const categories = (await IssueCategoryMaster.find({ isActive: true, code: { $exists: true, $ne: '' } })
           .select('code name department description').sort({ code: 1 }).lean()) as unknown as Category[];
-        const prompt = buildSheetPrompt({ sourceName: source.name, departments, categories, row });
+        // a locked tab: AI only picks a title and a category inside that tab's department
+        const prompt = buildSheetPrompt({
+          sourceName: source.name,
+          departments: locked ? departments.filter((d) => d.code === department) : departments,
+          categories: locked ? categories.filter((k) => k.department === department) : categories,
+          row,
+        });
         const r = await aiRouter.callWithFailover('taskTriage', (a) => a.complete(prompt, { maxTokens: 500, temperature: 0 }));
         Object.assign(ai, { aiModel: r.modelName, promptTokens: r.result.promptTokens, completionTokens: r.result.completionTokens });
         const it = parseItems(r.result.content, categories, [], 0)[0];
