@@ -29,7 +29,7 @@
   - backend: `GET /auth/google/config`, `POST /auth/google {code, redirectUri}` แลก code กับ Google เอง (client secret อยู่แค่ backend) · ตรวจ iss/aud/exp/email_verified · AdminUser.email (unique, partial index)
   - admin: `/api/google/start` (state cookie) → Google → `/api/google/callback` → cookie เดิม · origin จาก x-forwarded-host หรือ `PUBLIC_BASE_URL`
   - ปุ่มโผล่เมื่อ backend มี `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (ผู้ใช้ใส่เองใน `line-kpi-system/.env`)
-  - [ ] ผู้ใช้สร้าง OAuth Client + ใส่ค่า + ทดสอบล็อกอินจริง
+  - [x] ผู้ใช้สร้าง OAuth Client (โหมด Testing + Test users เพราะ Publish ต้องมีโดเมนของตัวเอง) + ใส่ค่า + ล็อกอินจริงผ่าน 2026-12-10
 - [ ] ติดตั้งลงมือถือได้ (PWA): ไอคอน + เปิดเต็มจอ
 - [ ] ลิงก์เว็บใหม่ในข้อความแจ้งเตือน LINE
 - [ ] bill-hub เก็บข้อความ LINE ที่ส่งต่อไม่สำเร็จ แล้วส่งซ้ำ (กันหายตอนเครื่องรีสตาร์ต/อัปเดต)
