@@ -63,6 +63,12 @@ export const adminUsersApi = {
     }),
   delete: (id: string) =>
     apiFetch<{ ok: boolean }>(`${P}/admin/users/${id}`, { method: 'DELETE' }),
+  /** Make or update the web (Gmail) login of a LINE employee */
+  forEmployee: (employeeId: string, body: { email: string; groupId?: string }) =>
+    apiFetch<{ ok: boolean; user: import('@/types/api').AdminUser | null }>(`${P}/admin/users/for-employee/${employeeId}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
 };
 
 // ---- Admin Permission Groups ----
