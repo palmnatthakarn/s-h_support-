@@ -43,6 +43,7 @@ export const adminUsersApi = {
     password: string;
     displayName: string;
     email?: string;
+    employeeId?: string;
     groupId?: string;
     additionalPermissions?: import('@/types/api').PermissionKey[];
   }) => apiFetch<import('@/types/api').AdminUser>(`${P}/admin/users`, { method: 'POST', body: JSON.stringify(body) }),
@@ -50,6 +51,7 @@ export const adminUsersApi = {
   update: (id: string, body: Partial<{
     displayName: string;
     email: string | null;
+    employeeId: string | null;
     groupId: string | null;
     additionalPermissions: import('@/types/api').PermissionKey[];
     isActive: boolean;

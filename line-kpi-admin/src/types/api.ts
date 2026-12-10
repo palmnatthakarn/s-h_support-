@@ -250,12 +250,13 @@ export type PermissionKey =
   | 'settings'
   | 'users'
   | 'permission-groups'
-  | 'tasks';
+  | 'tasks'
+  | 'all-groups';
 
 export const ALL_PERMISSION_KEYS: PermissionKey[] = [
   'dashboard', 'monitor', 'auto-resolve', 'groups', 'oas', 'employees',
   'summaries', 'issue-categories', 'conversations', 'settings',
-  'users', 'permission-groups', 'tasks',
+  'users', 'permission-groups', 'tasks', 'all-groups',
 ];
 
 export const PERMISSION_LABELS: Record<PermissionKey, string> = {
@@ -271,6 +272,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   'settings': 'ตั้งค่าระบบ',
   'users': 'ผู้ใช้งาน',
   'tasks': 'บอร์ดงาน',
+  'all-groups': 'ดูทุกกลุ่ม LINE (ไม่ติ๊ก = เห็นเฉพาะกลุ่มของพนักงานที่ผูกไว้)',
   'permission-groups': 'กลุ่มสิทธิ์',
 };
 
@@ -295,6 +297,8 @@ export interface AdminUser {
   username: string;
   displayName: string;
   email?: string;
+  /** LINE employee this login is (plan 043: decides which groups the user sees) */
+  employeeId?: string | null;
   groupId?: string | { _id: string; name: string; permissions: PermissionKey[] };
   additionalPermissions: PermissionKey[];
   isSuperAdmin: boolean;

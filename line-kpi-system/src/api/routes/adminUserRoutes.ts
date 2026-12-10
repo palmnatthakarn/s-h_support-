@@ -1,5 +1,7 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
+import { Types } from 'mongoose';
+import { Employee } from '../../models/Employee';
 import { AdminUser, getEffectivePermissions } from '../../models/AdminUser';
 import { PermissionGroup, PermissionKey, ALL_PERMISSION_KEYS } from '../../models/PermissionGroup';
 import { requirePermission } from '../middleware/jwtAuth';
@@ -14,6 +16,14 @@ function parseEmail(v: unknown): string | null | undefined | false {
   const e = v.trim().toLowerCase();
   if (!e) return null;
   return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : false;
+}
+
+/** undefined = not sent · null = unlink · ObjectId string of an existing employee · false = invalid */
+async function parseEmployeeId(v: unknown): Promise<string | null | undefined | false> {
+  if (v === undefined) return undefined;
+  if (v === null || v === '') return null;
+  if (typeof v !== 'string' || !Types.ObjectId.isValid(v)) return false;
+  return (await Employee.exists({ _id: v })) ? v : false;
 }
 
 const isDupKey = (err: unknown) =>
@@ -60,11 +70,18 @@ adminUserRoutes.post('/', async (req: Request, res: Response) => {
       return;
     }
 
+    const employeeId = await parseEmployeeId((req.body as { employeeId?: unknown }).employeeId);
+    if (employeeId === false) {
+      res.status(400).json({ error: 'ไม่พบพนักงานที่เลือก' });
+      return;
+    }
+
     const passwordHash = await bcrypt.hash(password, 12);
 
     const user = await AdminUser.create({
       username: username.toLowerCase().trim(),
       ...(email ? { email } : {}),
+      ...(employeeId ? { employeeId } : {}),
       passwordHash,
       displayName: displayName.trim(),
       groupId: groupId || null,
@@ -123,6 +140,13 @@ adminUserRoutes.put('/:id', async (req: Request, res: Response) => {
       return;
     }
     if (email !== undefined) user.email = email ?? undefined;
+
+    const employeeId = await parseEmployeeId((req.body as { employeeId?: unknown }).employeeId);
+    if (employeeId === false) {
+      res.status(400).json({ error: 'ไม่พบพนักงานที่เลือก' });
+      return;
+    }
+    if (employeeId !== undefined) user.employeeId = employeeId ? new Types.ObjectId(employeeId) : null;
 
     if (displayName !== undefined) user.displayName = displayName.trim();
     if (groupId !== undefined) user.groupId = groupId ? (groupId as unknown as typeof user.groupId) : undefined;

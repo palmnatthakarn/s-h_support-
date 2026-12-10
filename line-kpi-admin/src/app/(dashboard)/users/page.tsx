@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { adminUsersApi, permissionGroupsApi } from '@/lib/api';
-import type { AdminUser, PermissionGroup, PermissionKey } from '@/types/api';
+import { adminUsersApi, permissionGroupsApi, employeesApi } from '@/lib/api';
+import type { AdminUser, Employee, PermissionGroup, PermissionKey } from '@/types/api';
 import { ALL_PERMISSION_KEYS, PERMISSION_LABELS } from '@/types/api';
 import { UserCog, Plus, Pencil, Trash2, KeyRound, ShieldCheck, X } from 'lucide-react';
 
@@ -19,16 +19,18 @@ function groupName(user: AdminUser): string {
 interface UserFormProps {
   user?: AdminUser;
   groups: PermissionGroup[];
+  employees: Employee[];
   onClose: () => void;
   onSaved: () => void;
 }
 
-function UserForm({ user, groups, onClose, onSaved }: UserFormProps) {
+function UserForm({ user, groups, employees, onClose, onSaved }: UserFormProps) {
   const isEdit = !!user;
 
   const [username, setUsername] = useState(user?.username ?? '');
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
+  const [employeeId, setEmployeeId] = useState(user?.employeeId ?? '');
   const [password, setPassword] = useState('');
   const [groupId, setGroupId] = useState(() => {
     if (!user?.groupId) return '';
@@ -56,6 +58,7 @@ function UserForm({ user, groups, onClose, onSaved }: UserFormProps) {
         await adminUsersApi.update(user._id, {
           displayName,
           email: email.trim() || null,
+          employeeId: employeeId || null,
           groupId: groupId || null,
           additionalPermissions,
         });
@@ -66,6 +69,7 @@ function UserForm({ user, groups, onClose, onSaved }: UserFormProps) {
           password,
           displayName,
           email: email.trim() || undefined,
+          employeeId: employeeId || undefined,
           groupId: groupId || undefined,
           additionalPermissions,
         });
@@ -125,6 +129,25 @@ function UserForm({ user, groups, onClose, onSaved }: UserFormProps) {
               className="w-full px-3 py-2 rounded-xl border border-outline/30 bg-surface text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               placeholder="name@gmail.com — เว้นว่างถ้าใช้แค่รหัสผ่าน"
             />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-on-surface mb-1">พนักงานใน LINE (กำหนดกลุ่มที่เห็น)</label>
+            <select
+              value={employeeId}
+              onChange={(e) => setEmployeeId(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-outline/30 bg-surface text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+            >
+              <option value="">— ยังไม่ผูก (ไม่เห็นกลุ่มใด เว้นแต่มีสิทธิ์ดูทุกกลุ่ม) —</option>
+              {employees.map((emp) => (
+                <option key={emp._id} value={emp._id}>
+                  {emp.name} ({emp.employeeCode}) · {emp.assignedGroupIds.length} กลุ่ม
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-on-surface-variant mt-1">
+              เห็นแชทเฉพาะกลุ่มที่พนักงานคนนี้ดูแล (ตั้งในหน้า &quot;พนักงาน&quot; และเพิ่มให้เองเมื่อพิมพ์ในกลุ่ม)
+            </p>
           </div>
 
           {!isEdit && (
@@ -267,6 +290,7 @@ function PasswordModal({ user, onClose }: { user: AdminUser; onClose: () => void
 export default function UsersPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [groups, setGroups] = useState<PermissionGroup[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editUser, setEditUser] = useState<AdminUser | undefined>();
@@ -275,9 +299,14 @@ export default function UsersPage() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [u, g] = await Promise.all([adminUsersApi.list(), permissionGroupsApi.list()]);
+      const [u, g, e] = await Promise.all([
+        adminUsersApi.list(),
+        permissionGroupsApi.list(),
+        employeesApi.list().catch(() => [] as Employee[]),
+      ]);
       setUsers(u);
       setGroups(g);
+      setEmployees(e);
     } catch {
       /* noop */
     } finally {
@@ -364,6 +393,12 @@ export default function UsersPage() {
                   <td className="px-4 py-3 text-on-surface">
                     {user.displayName}
                     {user.email && <div className="text-xs text-on-surface-variant">{user.email}</div>}
+                    {(() => {
+                      const emp = employees.find((x) => x._id === user.employeeId);
+                      return emp
+                        ? <div className="text-xs text-primary">LINE: {emp.name} · {emp.assignedGroupIds.length} กลุ่ม</div>
+                        : null;
+                    })()}
                   </td>
                   <td className="px-4 py-3 text-on-surface-variant">
                     {groupName(user)}
@@ -425,6 +460,7 @@ export default function UsersPage() {
         <UserForm
           user={editUser}
           groups={groups}
+          employees={employees}
           onClose={() => { setShowForm(false); setEditUser(undefined); }}
           onSaved={handleSaved}
         />

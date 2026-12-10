@@ -8,6 +8,7 @@ import { Message, MessageType } from '../models/Message';
 import { Conversation } from '../models/Conversation';
 import { fetchAndStoreImage } from '../services/ImageFetchService';
 import { publishMessage } from '../services/MessageStream';
+import { Employee } from '../models/Employee';
 
 export interface IncomingMessage {
   lineMessageId: string;
@@ -45,6 +46,14 @@ export class MessageProcessor {
     const employee = masterIdCache.getEmployee(lineUserId);
     const senderType = employee ? 'employee' : 'customer';
     const employeeId = employee ? new Types.ObjectId(employee._id) : undefined;
+
+    // Staff who post in a group are "in" it: add it to their groups so their web login sees it (plan 043)
+    const gid = String(customerGroupId);
+    if (employee && !employee.assignedGroupIds.includes(gid)) {
+      employee.assignedGroupIds.push(gid);
+      Employee.updateOne({ _id: employee._id }, { $addToSet: { assignedGroupIds: customerGroupId } })
+        .catch((err) => console.warn('[MessageProcessor] add group to employee failed:', err));
+    }
 
     // Fetch display name from LINE API (cached in MongoDB)
     const senderDisplayName = await lineProfileService.getDisplayName(

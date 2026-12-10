@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { loadMessageItems } from '../../services/MessageStream';
+import { groupScope, canSee } from '../../services/GroupScope';
 
 const router = Router();
 
@@ -27,6 +28,11 @@ router.get('/', async (req: Request, res: Response) => {
   }
   if (!Types.ObjectId.isValid(groupId)) {
     res.status(400).json({ error: 'groupId must be a CustomerGroup _id (24-hex ObjectId), not a LINE group id' });
+    return;
+  }
+
+  if (!canSee(await groupScope(req), groupId)) {
+    res.status(404).json({ error: 'Not found' });
     return;
   }
 

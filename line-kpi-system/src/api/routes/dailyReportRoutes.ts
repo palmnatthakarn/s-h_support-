@@ -6,6 +6,7 @@ import { CustomerGroup } from '../../models/CustomerGroup';
 import { Employee } from '../../models/Employee';
 import { DailyAnalysisJob, ExternalDailyAnalysisItem, getRunState } from '../../jobs/DailyAnalysisJob';
 import { configService } from '../../services/ConfigService';
+import { groupScope, withGroup } from '../../services/GroupScope';
 
 const router = Router();
 const job = new DailyAnalysisJob();
@@ -78,7 +79,7 @@ router.get('/jobs', async (req: Request, res: Response) => {
     date: { $gte: dateStart, $lte: dateEnd },
   };
 
-  if (groupId) filter['customerGroupId'] = groupId;
+  withGroup(filter, await groupScope(req), groupId);
   if (category) filter['issueCategory'] = category;
   if (employeeId) filter['participantEmployeeIds'] = employeeId;
 
@@ -127,8 +128,9 @@ router.get('/filter-options', async (req: Request, res: Response) => {
   const dateStart = new Date(`${dateStr}T00:00:00.000+07:00`);
   const dateEnd   = new Date(`${dateStr}T23:59:59.999+07:00`);
 
-  const dateFilter = { date: { $gte: dateStart, $lte: dateEnd } };
-  const hasIssues = Boolean(await DailyIssue.exists(dateFilter));
+  const dayOnly = { date: { $gte: dateStart, $lte: dateEnd } };
+  const hasIssues = Boolean(await DailyIssue.exists(dayOnly));
+  const dateFilter = withGroup({ ...dayOnly } as Record<string, unknown>, await groupScope(req));
 
   const [groupIds, categories, employeeIds] = hasIssues
     ? await Promise.all([

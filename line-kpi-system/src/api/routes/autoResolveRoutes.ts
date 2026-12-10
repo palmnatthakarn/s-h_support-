@@ -12,6 +12,7 @@ import { TriageQueueItem, TRIAGE_MAX_ATTEMPTS } from '../../models/TriageQueueIt
 import { AutoResolveMode } from '../../models/SystemConfig';
 import { configService } from '../../services/ConfigService';
 import { requirePermission } from '../middleware/jwtAuth';
+import { groupScope, withGroup, canSee } from '../../services/GroupScope';
 
 const VALID_STATUSES: AutoResolveStatus[] = [
   'pending_review',
@@ -649,9 +650,10 @@ autoResolveAdminRoutes.use(requirePermission('auto-resolve'));
 // GET /api/v1/admin/auto-resolve/queue → { counts: { queued, needs_reply }, data }
 // Rooms the Layer 2 (AI) queue holds for the room's current customer message — the same rooms
 // /monitor badges "รอ AI ตรวจ" / "ยังไม่ได้ตอบ" (filter and snapshot match as attachTriageStatus).
-autoResolveAdminRoutes.get('/queue', async (_req: Request, res: Response) => {
+autoResolveAdminRoutes.get('/queue', async (req: Request, res: Response) => {
   try {
     const items = await TriageQueueItem.find({
+      ...withGroup({}, await groupScope(req)),
       $or: [
         { status: 'pending' },
         { status: 'claimed', $or: [{ leaseUntil: { $gte: new Date() } }, { attempts: { $lt: TRIAGE_MAX_ATTEMPTS } }] },
@@ -765,6 +767,8 @@ autoResolveAdminRoutes.get('/logs', async (req: Request, res: Response) => {
       filter.layer = layer;
     }
 
+    const scope = await groupScope(req);
+    withGroup(filter, scope);
     const [cfg, total, data, aggCounts] = await Promise.all([
       configService.getConfig(),
       AutoResolveLog.countDocuments(filter),
@@ -775,6 +779,7 @@ autoResolveAdminRoutes.get('/logs', async (req: Request, res: Response) => {
         .limit(limit)
         .lean(),
       AutoResolveLog.aggregate<{ _id: AutoResolveStatus; count: number }>([
+        { $match: withGroup({}, scope) },
         { $group: { _id: '$status', count: { $sum: 1 } } },
       ]),
     ]);
@@ -819,7 +824,7 @@ autoResolveAdminRoutes.post('/logs/:id/approve', async (req: Request, res: Respo
     }
 
     const log = await AutoResolveLog.findById(id);
-    if (!log) {
+    if (!log || !canSee(await groupScope(req), log.customerGroupId)) {
       res.status(404).json({ error: 'Log entry not found' });
       return;
     }
@@ -879,7 +884,7 @@ autoResolveAdminRoutes.post('/logs/:id/reject', async (req: Request, res: Respon
     }
 
     const log = await AutoResolveLog.findById(id);
-    if (!log) {
+    if (!log || !canSee(await groupScope(req), log.customerGroupId)) {
       res.status(404).json({ error: 'Log entry not found' });
       return;
     }
@@ -916,7 +921,7 @@ autoResolveAdminRoutes.post('/logs/:id/revert', async (req: Request, res: Respon
     }
 
     const log = await AutoResolveLog.findById(id);
-    if (!log) {
+    if (!log || !canSee(await groupScope(req), log.customerGroupId)) {
       res.status(404).json({ error: 'Log entry not found' });
       return;
     }
