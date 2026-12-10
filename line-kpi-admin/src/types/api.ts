@@ -294,6 +294,7 @@ export interface AdminUser {
   _id: string;
   username: string;
   displayName: string;
+  email?: string;
   groupId?: string | { _id: string; name: string; permissions: PermissionKey[] };
   additionalPermissions: PermissionKey[];
   isSuperAdmin: boolean;

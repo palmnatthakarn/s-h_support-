@@ -6,6 +6,23 @@ import { requirePermission } from '../middleware/jwtAuth';
 
 export const adminUserRoutes = Router();
 
+/** undefined = not sent · null = clear · string = valid lowercase email · false = invalid */
+function parseEmail(v: unknown): string | null | undefined | false {
+  if (v === undefined) return undefined;
+  if (v === null || v === '') return null;
+  if (typeof v !== 'string') return false;
+  const e = v.trim().toLowerCase();
+  if (!e) return null;
+  return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : false;
+}
+
+const isDupKey = (err: unknown) =>
+  Boolean(err && typeof err === 'object' && 'code' in err && (err as { code: number }).code === 11000);
+const dupMessage = (err: unknown) =>
+  JSON.stringify((err as { keyPattern?: unknown }).keyPattern ?? '').includes('email')
+    ? 'อีเมลนี้ถูกใช้กับผู้ใช้อื่นแล้ว'
+    : 'Username already exists';
+
 // Requires 'users' permission (superadmin always allowed)
 adminUserRoutes.use(requirePermission('users'));
 
@@ -24,6 +41,7 @@ adminUserRoutes.get('/', async (_req: Request, res: Response) => {
 adminUserRoutes.post('/', async (req: Request, res: Response) => {
   try {
     const { username, password, displayName, groupId, additionalPermissions } = req.body as {
+      email?: unknown;
       username?: string;
       password?: string;
       displayName?: string;
@@ -36,10 +54,17 @@ adminUserRoutes.post('/', async (req: Request, res: Response) => {
       return;
     }
 
+    const email = parseEmail((req.body as { email?: unknown }).email);
+    if (email === false) {
+      res.status(400).json({ error: 'รูปแบบอีเมลไม่ถูกต้อง' });
+      return;
+    }
+
     const passwordHash = await bcrypt.hash(password, 12);
 
     const user = await AdminUser.create({
       username: username.toLowerCase().trim(),
+      ...(email ? { email } : {}),
       passwordHash,
       displayName: displayName.trim(),
       groupId: groupId || null,
@@ -52,8 +77,8 @@ adminUserRoutes.post('/', async (req: Request, res: Response) => {
     delete userObj.passwordHash;
     res.status(201).json(userObj);
   } catch (err: unknown) {
-    if (err && typeof err === 'object' && 'code' in err && (err as { code: number }).code === 11000) {
-      res.status(409).json({ error: 'Username already exists' });
+    if (isDupKey(err)) {
+      res.status(409).json({ error: dupMessage(err) });
       return;
     }
     console.error('[adminUserRoutes] create error:', err);
@@ -92,6 +117,13 @@ adminUserRoutes.put('/:id', async (req: Request, res: Response) => {
       return;
     }
 
+    const email = parseEmail((req.body as { email?: unknown }).email);
+    if (email === false) {
+      res.status(400).json({ error: 'รูปแบบอีเมลไม่ถูกต้อง' });
+      return;
+    }
+    if (email !== undefined) user.email = email ?? undefined;
+
     if (displayName !== undefined) user.displayName = displayName.trim();
     if (groupId !== undefined) user.groupId = groupId ? (groupId as unknown as typeof user.groupId) : undefined;
     if (additionalPermissions !== undefined) user.additionalPermissions = additionalPermissions;
@@ -102,6 +134,10 @@ adminUserRoutes.put('/:id', async (req: Request, res: Response) => {
     const updated = await AdminUser.findById(user._id).select('-passwordHash').populate('groupId', 'name permissions');
     res.json(updated);
   } catch (err) {
+    if (isDupKey(err)) {
+      res.status(409).json({ error: dupMessage(err) });
+      return;
+    }
     console.error('[adminUserRoutes] update error:', err);
     res.status(500).json({ error: 'Internal server error' });
   }

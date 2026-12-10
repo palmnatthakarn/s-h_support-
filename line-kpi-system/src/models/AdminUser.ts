@@ -6,6 +6,8 @@ import { DEPARTMENTS, TASK_ROLES, type Department, type TaskRole } from '../type
 export interface IAdminUser extends Document {
   username: string;
   passwordHash: string;
+  /** Google account allowed to sign in as this user (lowercase); unset = password login only */
+  email?: string;
   displayName: string;
   groupId?: Types.ObjectId;
   additionalPermissions: PermissionKey[];
@@ -24,6 +26,7 @@ const AdminUserSchema = new Schema<IAdminUser>(
   {
     username: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true },
+    email: { type: String, lowercase: true, trim: true, default: undefined },
     displayName: { type: String, required: true, trim: true },
     groupId: { type: Schema.Types.ObjectId, ref: 'PermissionGroup', default: null },
     additionalPermissions: {
@@ -39,6 +42,9 @@ const AdminUserSchema = new Schema<IAdminUser>(
   },
   { timestamps: true }
 );
+
+// One account per Google email; users without an email are not indexed
+AdminUserSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } });
 
 export const AdminUser = model<IAdminUser>('AdminUser', AdminUserSchema);
 

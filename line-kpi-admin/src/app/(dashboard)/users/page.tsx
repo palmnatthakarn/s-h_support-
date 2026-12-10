@@ -28,6 +28,7 @@ function UserForm({ user, groups, onClose, onSaved }: UserFormProps) {
 
   const [username, setUsername] = useState(user?.username ?? '');
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
+  const [email, setEmail] = useState(user?.email ?? '');
   const [password, setPassword] = useState('');
   const [groupId, setGroupId] = useState(() => {
     if (!user?.groupId) return '';
@@ -54,6 +55,7 @@ function UserForm({ user, groups, onClose, onSaved }: UserFormProps) {
       if (isEdit) {
         await adminUsersApi.update(user._id, {
           displayName,
+          email: email.trim() || null,
           groupId: groupId || null,
           additionalPermissions,
         });
@@ -63,6 +65,7 @@ function UserForm({ user, groups, onClose, onSaved }: UserFormProps) {
           username,
           password,
           displayName,
+          email: email.trim() || undefined,
           groupId: groupId || undefined,
           additionalPermissions,
         });
@@ -110,6 +113,17 @@ function UserForm({ user, groups, onClose, onSaved }: UserFormProps) {
               required
               className="w-full px-3 py-2 rounded-xl border border-outline/30 bg-surface text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               placeholder="ชื่อ-นามสกุล"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-on-surface mb-1">อีเมล Gmail (สำหรับล็อกอินด้วย Google)</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-outline/30 bg-surface text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              placeholder="name@gmail.com — เว้นว่างถ้าใช้แค่รหัสผ่าน"
             />
           </div>
 
@@ -347,7 +361,10 @@ export default function UsersPage() {
                       )}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-on-surface">{user.displayName}</td>
+                  <td className="px-4 py-3 text-on-surface">
+                    {user.displayName}
+                    {user.email && <div className="text-xs text-on-surface-variant">{user.email}</div>}
+                  </td>
                   <td className="px-4 py-3 text-on-surface-variant">
                     {groupName(user)}
                     {user.additionalPermissions.length > 0 && (

@@ -31,6 +31,8 @@ export const authApi = {
     apiFetch<{ ok: boolean }>(`${P}/auth/logout`, { method: 'POST' }),
   me: () =>
     apiFetch<import('@/types/api').UserInfo>(`${P}/auth/me`),
+  googleConfig: () =>
+    apiFetch<{ enabled: boolean }>(`${P}/auth/google/config`),
 };
 
 // ---- Admin Users ----
@@ -40,12 +42,14 @@ export const adminUsersApi = {
     username: string;
     password: string;
     displayName: string;
+    email?: string;
     groupId?: string;
     additionalPermissions?: import('@/types/api').PermissionKey[];
   }) => apiFetch<import('@/types/api').AdminUser>(`${P}/admin/users`, { method: 'POST', body: JSON.stringify(body) }),
   get: (id: string) => apiFetch<import('@/types/api').AdminUser>(`${P}/admin/users/${id}`),
   update: (id: string, body: Partial<{
     displayName: string;
+    email: string | null;
     groupId: string | null;
     additionalPermissions: import('@/types/api').PermissionKey[];
     isActive: boolean;
