@@ -30,7 +30,8 @@
   - admin: `/api/google/start` (state cookie) → Google → `/api/google/callback` → cookie เดิม · origin จาก x-forwarded-host หรือ `PUBLIC_BASE_URL`
   - ปุ่มโผล่เมื่อ backend มี `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (ผู้ใช้ใส่เองใน `line-kpi-system/.env`)
   - [x] ผู้ใช้สร้าง OAuth Client (โหมด Testing + Test users เพราะ Publish ต้องมีโดเมนของตัวเอง) + ใส่ค่า + ล็อกอินจริงผ่าน 2026-12-10
-- [ ] ติดตั้งลงมือถือได้ (PWA): ไอคอน + เปิดเต็มจอ
+- [x] ติดตั้งลงมือถือได้ (PWA): `app/manifest.ts` (เปิดที่ /tasks, เต็มจอ) + ไอคอน PNG ใน `public/pwa-icon/` วาดด้วย `scripts/make-pwa-icons.cjs` (next/og ใช้บน Windows ไม่ได้) · middleware ปล่อย manifest/ไอคอนโดยไม่ต้องล็อกอิน
+  - แก้บั๊กเดิม: ยังไม่ล็อกอิน + เปิดผ่าน Funnel → ถูกส่งไป https://localhost:3000/login · ตอนนี้ redirect ใช้ origin จริง
 - [ ] ลิงก์เว็บใหม่ในข้อความแจ้งเตือน LINE
 - [ ] bill-hub เก็บข้อความ LINE ที่ส่งต่อไม่สำเร็จ แล้วส่งซ้ำ (กันหายตอนเครื่องรีสตาร์ต/อัปเดต)
 

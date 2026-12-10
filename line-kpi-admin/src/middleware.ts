@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
+import { publicOrigin } from '@/lib/authCookies';
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET ?? '');
 
@@ -21,6 +22,8 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/tasks': 'tasks',
 };
 
+// Redirects use the address the visitor opened (the Funnel URL), not the local http://localhost:3000
+// the tunnel forwards to — otherwise a logged-out visitor lands on https://localhost:3000/login.
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
@@ -32,7 +35,7 @@ export async function middleware(req: NextRequest) {
   const token = req.cookies.get('auth-token')?.value;
 
   if (!token) {
-    return NextResponse.redirect(new URL('/login', req.url));
+    return NextResponse.redirect(new URL('/login', publicOrigin(req)));
   }
 
   try {
@@ -48,7 +51,7 @@ export async function middleware(req: NextRequest) {
     for (const [routePrefix, permKey] of Object.entries(ROUTE_PERMISSIONS)) {
       if (pathname === routePrefix || pathname.startsWith(routePrefix + '/')) {
         if (!permissions.includes(permKey)) {
-          return NextResponse.redirect(new URL('/', req.url));
+          return NextResponse.redirect(new URL('/', publicOrigin(req)));
         }
         break;
       }
@@ -57,7 +60,7 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   } catch {
     // Token invalid or expired — clear cookies and redirect to login
-    const response = NextResponse.redirect(new URL('/login', req.url));
+    const response = NextResponse.redirect(new URL('/login', publicOrigin(req)));
     response.cookies.delete('auth-token');
     response.cookies.delete('user-info');
     return response;
@@ -65,5 +68,6 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  // The phone fetches the manifest and icons without a login cookie: they must not redirect to /login
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|pwa-icon/).*)'],
 };
