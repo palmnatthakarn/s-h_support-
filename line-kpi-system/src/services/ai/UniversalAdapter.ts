@@ -2,6 +2,8 @@ import axios from 'axios';
 import {
   AiAdapter,
   AdapterConfig,
+  CompleteOptions,
+  CompleteResult,
   DailyConversationAnalysisParams,
 } from './AiAdapter';
 import { AiAuthType } from './knownProviders';
@@ -41,12 +43,13 @@ export class UniversalAdapter implements AiAdapter {
     const { apiKey, authType = 'bearer', extraHeaders } = this.cfg;
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
 
-    if (authType === 'bearer') {
+    // 'query-param' (Gemini): the key goes in the URL only for listing models. Chat uses Gemini's
+    // OpenAI-compatible endpoint, which rejects ?key= and needs a Bearer header.
+    if (authType === 'bearer' || authType === 'query-param') {
       headers['Authorization'] = `Bearer ${apiKey}`;
     } else if (authType === 'x-api-key') {
       headers['x-api-key'] = apiKey;
     }
-    // 'query-param' — no auth header; key appended to URL in buildChatUrl()
 
     if (extraHeaders) {
       Object.assign(headers, extraHeaders);
@@ -55,12 +58,13 @@ export class UniversalAdapter implements AiAdapter {
   }
 
   private buildChatUrl(): string {
-    const { baseUrl, apiKey, authType = 'bearer' } = this.cfg;
-    const path = `${baseUrl}/chat/completions`;
+    const { baseUrl, authType = 'bearer' } = this.cfg;
+    const base = baseUrl.replace(/\/+$/, '');
     if (authType === 'query-param') {
-      return `${path}?key=${encodeURIComponent(apiKey)}`;
+      // Gemini: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+      return `${base.replace(/\/openai$/, '')}/openai/chat/completions`;
     }
-    return path;
+    return `${base}/chat/completions`;
   }
 
   private extractContent(responseData: unknown): string {
@@ -74,13 +78,19 @@ export class UniversalAdapter implements AiAdapter {
     return choices?.[0]?.message?.content ?? '[]';
   }
 
-  private async chat(userMessage: string): Promise<{ content: string; promptTokens: number; completionTokens: number }> {
+  complete(prompt: string, opts: CompleteOptions = {}): Promise<CompleteResult> {
+    return this.chat(prompt, opts);
+  }
+
+  private async chat(userMessage: string, opts: CompleteOptions = {}): Promise<CompleteResult> {
     const { model, providerKey } = this.cfg;
+    const temperature = opts.temperature ?? 0.3;
 
     // Anthropic uses a different request body format
-    const body = providerKey === 'anthropic'
-      ? { model, max_tokens: 4096, messages: [{ role: 'user', content: userMessage }] }
-      : { model, messages: [{ role: 'user', content: userMessage }], temperature: 0.3 };
+    const body: Record<string, unknown> = providerKey === 'anthropic'
+      ? { model, max_tokens: opts.maxTokens ?? 4096, messages: [{ role: 'user', content: userMessage }] }
+      : { model, messages: [{ role: 'user', content: userMessage }], temperature };
+    if (providerKey !== 'anthropic' && opts.maxTokens) body.max_tokens = opts.maxTokens;
 
     const response = await axios.post(
       this.buildChatUrl(),

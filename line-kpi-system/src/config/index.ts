@@ -22,6 +22,12 @@ export const config = {
   jwtSecret: required('JWT_SECRET'),
   jwtExpiresIn: optional('JWT_EXPIRES_IN', '7d'),
 
+  /** Google sign-in (OAuth web client). Both empty = button hidden, password login only. */
+  google: {
+    clientId: optional('GOOGLE_CLIENT_ID', ''),
+    clientSecret: optional('GOOGLE_CLIENT_SECRET', ''),
+  },
+
   conversationGapHours: parseInt(optional('CONVERSATION_GAP_HOURS', '4'), 10),
 
   aiProvider: optional('AI_PROVIDER', 'openrouter') as 'openrouter' | 'kilo',

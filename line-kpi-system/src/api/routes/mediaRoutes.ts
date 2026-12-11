@@ -5,6 +5,8 @@ import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { MessageMedia } from '../../models/MessageMedia';
 import { configService } from '../../services/ConfigService';
 import { createMediaS3Client } from '../../services/MediaStorageClient';
+import { Message } from '../../models/Message';
+import { groupScope, canSee } from '../../services/GroupScope';
 
 const router = Router();
 
@@ -28,7 +30,11 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 
   const media = await MessageMedia.findById(id).lean();
-  if (!media) {
+  const scope = media ? await groupScope(req) : null;
+  const owner = media && scope !== null
+    ? await Message.findById(media.messageId).select('customerGroupId').lean()
+    : null;
+  if (!media || (scope !== null && !canSee(scope, owner?.customerGroupId))) {
     res.status(404).json({ error: 'Media not found' });
     return;
   }

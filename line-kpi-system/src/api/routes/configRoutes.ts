@@ -187,7 +187,7 @@ router.put('/', async (req: Request, res: Response) => {
   // --- Tasks ---
   if (body.ai?.tasks) {
     const tasks = body.ai.tasks;
-    const taskNames: AiTaskName[] = ['issueAnalysis'];
+    const taskNames: AiTaskName[] = ['issueAnalysis', 'taskTriage'];
     const tasksPatch: Partial<Record<AiTaskName, { groupId: string }>> = {};
     for (const task of taskNames) {
       const t = tasks[task];
@@ -337,14 +337,18 @@ router.post('/test-ai', async (req: Request, res: Response) => {
     const knownDef = KNOWN_PROVIDERS_MAP[providerName];
 
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    let url = `${baseUrl}/chat/completions`;
+    const base = baseUrl.replace(/\/+$/, '');
+    let url = `${base}/chat/completions`;
 
     if (!knownDef || knownDef.authType === 'bearer') {
       headers['Authorization'] = `Bearer ${apiKey}`;
     } else if (knownDef.authType === 'x-api-key') {
       headers['x-api-key'] = apiKey;
     } else if (knownDef.authType === 'query-param') {
-      url += `?key=${encodeURIComponent(apiKey)}`;
+      // Gemini chat = OpenAI-compatible endpoint + Bearer key (?key= is only for listing models)
+      // — same as UniversalAdapter.buildChatUrl()
+      url = `${base.replace(/\/openai$/, '')}/openai/chat/completions`;
+      headers['Authorization'] = `Bearer ${apiKey}`;
     }
     if (knownDef?.extraHeaders) Object.assign(headers, knownDef.extraHeaders);
 

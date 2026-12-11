@@ -4,6 +4,7 @@ import { CustomerGroup } from '../../models/CustomerGroup';
 import { Employee } from '../../models/Employee';
 import { TriageQueueItem, TRIAGE_MAX_ATTEMPTS } from '../../models/TriageQueueItem';
 import { AutoResolveLog } from '../../models/AutoResolveLog';
+import { groupScope, withGroup, canSee } from '../../services/GroupScope';
 
 type TriageStatus = 'queued' | 'needs_reply' | 'resolved_pending_review' | null;
 /** Who proposed the close, set only with resolved_pending_review. */
@@ -106,7 +107,8 @@ const EPOCH = new Date(0);
 
 // GET /api/v1/monitor
 // Returns CustomerGroups that have open conversations today, with pending/response status
-router.get('/', async (_req: Request, res: Response) => {
+router.get('/', async (req: Request, res: Response) => {
+  const scope = await groupScope(req);
   const now = new Date();
   const slowThreshold = new Date(now.getTime() - SLOW_RESPONSE_MS);
 
@@ -115,8 +117,8 @@ router.get('/', async (_req: Request, res: Response) => {
   const todayEnd   = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
 
   const pipeline = [
-    // Stage 1: All active customer groups
-    { $match: { isActive: true } },
+    // Stage 1: All active customer groups (only the caller's groups, plan 043)
+    { $match: withGroup({ isActive: true }, scope, undefined, '_id') },
 
     // Stage 2: Join open conversations — today OR older ones still awaiting customer response
     {

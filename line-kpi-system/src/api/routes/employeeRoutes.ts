@@ -2,6 +2,8 @@ import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { Employee } from '../../models/Employee';
+import { Message } from '../../models/Message';
+import { CustomerGroup } from '../../models/CustomerGroup';
 import { AssistantPasswordView, type AssistantPasswordViewOutcome } from '../../models/AssistantPasswordView';
 import { AdminUser, getEffectivePermissions } from '../../models/AdminUser';
 import { PermissionGroup } from '../../models/PermissionGroup';
@@ -16,6 +18,71 @@ const router = Router();
 router.get('/', async (_req: Request, res: Response) => {
   const employees = await Employee.find().sort({ createdAt: -1 }).lean();
   res.json(employees);
+});
+
+// GET /api/v1/employees/candidates?days=90
+// "ซิงค์จากแชท": everyone who wrote in a LINE group and is not an employee yet, with the groups
+// they wrote in. likelyStaff = name has the company prefix or they write in 2+ customer groups.
+router.get('/candidates', async (req: Request, res: Response) => {
+  const days = Math.min(Math.max(Number(req.query.days) || 90, 1), 365);
+  const since = new Date(Date.now() - days * 86_400_000);
+  const staffIds = await Employee.distinct('lineUserId');
+  const rows = await Message.aggregate<{
+    _id: string; name: string; count: number; lastAt: Date; groupIds: Types.ObjectId[];
+  }>([
+    { $match: { timestamp: { $gte: since }, lineUserId: { $nin: staffIds, $exists: true, $ne: '' } } },
+    { $sort: { timestamp: 1 } },
+    { $group: { _id: '$lineUserId', name: { $last: '$senderDisplayName' }, count: { $sum: 1 }, lastAt: { $max: '$timestamp' }, groupIds: { $addToSet: '$customerGroupId' } } },
+    { $sort: { lastAt: -1 } },
+    { $limit: 500 },
+  ]);
+  const groups = await CustomerGroup.find({ _id: { $in: rows.flatMap((r) => r.groupIds) } }).select('name').lean();
+  const groupName = new Map(groups.map((g) => [String(g._id), g.name]));
+  res.json(rows.map((r) => {
+    const name = r.name || '(ไม่ทราบชื่อ)';
+    return {
+      lineUserId: r._id,
+      name,
+      messageCount: r.count,
+      lastAt: r.lastAt,
+      groups: r.groupIds.map((id) => ({ _id: String(id), name: groupName.get(String(id)) ?? '?' })),
+      likelyStaff: /^s@h/i.test(name) || r.groupIds.length >= 2,
+    };
+  }));
+});
+
+// POST /api/v1/employees/bulk { items: [{ lineUserId, name, department? }] }
+// Adds the people ticked in "ซิงค์จากแชท": next free EMP code, the groups they wrote in, and
+// today's messages re-labelled as staff. Already-employees are skipped.
+router.post('/bulk', async (req: Request, res: Response) => {
+  const items = (req.body as { items?: unknown }).items;
+  if (!Array.isArray(items) || !items.length || items.length > 100) {
+    res.status(400).json({ error: 'items (1-100) required' });
+    return;
+  }
+  const codes = await Employee.find({ employeeCode: /^EMP\d+$/ }).select('employeeCode').lean();
+  let next = codes.reduce((mx, e) => Math.max(mx, Number(e.employeeCode.slice(3)) || 0), 0) + 1;
+  const created: { _id: unknown; name: string; employeeCode: string }[] = [];
+  const skipped: string[] = [];
+  for (const raw of items as { lineUserId?: unknown; name?: unknown; department?: unknown }[]) {
+    const lineUserId = typeof raw?.lineUserId === 'string' ? raw.lineUserId.trim() : '';
+    const name = typeof raw?.name === 'string' ? raw.name.trim().slice(0, 100) : '';
+    const department = typeof raw?.department === 'string' ? raw.department.trim().slice(0, 50) : '';
+    if (!/^U[0-9a-f]{32}$/.test(lineUserId) || !name || (await Employee.exists({ lineUserId }))) {
+      skipped.push(name || lineUserId);
+      continue;
+    }
+    const groupIds = await Message.distinct('customerGroupId', { lineUserId });
+    let employeeCode = `EMP${String(next++).padStart(3, '0')}`;
+    while (await Employee.exists({ employeeCode })) employeeCode = `EMP${String(next++).padStart(3, '0')}`;
+    const emp = await Employee.create({ lineUserId, name, employeeCode, department: department || undefined, assignedGroupIds: groupIds });
+    created.push({ _id: emp._id, name, employeeCode });
+    reclassifyEmployeeMessages(lineUserId, emp._id as Types.ObjectId).catch((err) =>
+      console.warn('[employeeRoutes] bulk reclassify failed:', err)
+    );
+  }
+  if (created.length) await masterIdCache.refresh();
+  res.status(201).json({ created, skipped });
 });
 
 // GET /api/v1/employees/:id
@@ -42,7 +109,7 @@ router.post('/', async (req: Request, res: Response) => {
 
   const emp = await Employee.create({ lineUserId, name, employeeCode, department, assignedGroupIds });
   await masterIdCache.refresh();
-  // Re-classify messages วันนี้ที่อาจถูกเก็บเป็น 'customer' ขณะที่ยังไม่มีพนักงานนี้ในระบบ
+  // Re-classify messages (30 วัน) ที่อาจถูกเก็บเป็น 'customer' ขณะที่ยังไม่มีพนักงานนี้ในระบบ
   reclassifyEmployeeMessages(lineUserId, emp._id as Types.ObjectId).catch((err) =>
     console.warn('[employeeRoutes] reclassify failed:', err)
   );

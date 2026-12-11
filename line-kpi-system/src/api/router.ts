@@ -18,6 +18,7 @@ import { issueCategoryRoutes } from './routes/issueCategoryRoutes';
 import { dailyReportRoutes } from './routes/dailyReportRoutes';
 import { autoResolveAgentRoutes, autoResolveAdminRoutes } from './routes/autoResolveRoutes';
 import { layer1Routes } from './routes/layer1Routes';
+import { taskRoutes } from './routes/taskRoutes';
 
 const apiRouter = Router();
 
@@ -47,5 +48,8 @@ apiRouter.use('/admin/users', jwtAuth, adminUserRoutes);
 apiRouter.use('/admin/permission-groups', jwtAuth, permissionGroupRoutes);
 apiRouter.use('/admin/auto-resolve', jwtAuth, autoResolveAdminRoutes);
 apiRouter.use('/admin/layer1', jwtAuth, layer1Routes);
+
+// ── Task board (API key + JWT + 'tasks'; roles inside the board in TaskService) ──
+apiRouter.use('/tasks', jwtAuth, requirePermission('tasks'), taskRoutes);
 
 export { apiRouter };

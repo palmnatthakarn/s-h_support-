@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Power, KeyRound } from 'lucide-react';
-import { employeesApi } from '@/lib/api';
+import { Plus, Pencil, Power, KeyRound, Mail, RefreshCw } from 'lucide-react';
+import { employeesApi, adminUsersApi, permissionGroupsApi } from '@/lib/api';
 import { formatDate, maskLineId } from '@/lib/utils';
-import type { Employee } from '@/types/api';
+import type { AdminUser, Employee, PermissionGroup } from '@/types/api';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,6 +16,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AssistantLoginDialog } from './AssistantLoginDialog';
+import { WebLoginDialog } from './WebLoginDialog';
+import { SyncFromChatDialog } from './SyncFromChatDialog';
 
 const emptyForm = {
   lineUserId: '',
@@ -32,11 +34,22 @@ export default function EmployeesPage() {
   const [form, setForm] = useState(emptyForm);
   const [submitting, setSubmitting] = useState(false);
   const [loginFor, setLoginFor] = useState<Employee | null>(null);
+  const [webFor, setWebFor] = useState<Employee | null>(null);
+  const [syncOpen, setSyncOpen] = useState(false);
+  // Web logins + permission groups: only for people who may manage users (else the Gmail column hides)
+  const [logins, setLogins] = useState<AdminUser[] | null>(null);
+  const [permGroups, setPermGroups] = useState<PermissionGroup[]>([]);
 
   const fetchEmployees = async () => {
     try {
-      const data = await employeesApi.list();
+      const [data, users, groups] = await Promise.all([
+        employeesApi.list(),
+        adminUsersApi.list().catch(() => null),
+        permissionGroupsApi.list().catch(() => [] as PermissionGroup[]),
+      ]);
       setEmployees(data);
+      setLogins(users);
+      setPermGroups(groups);
     } catch (err) {
       console.error('Failed to fetch employees:', err);
     } finally {
@@ -121,10 +134,16 @@ export default function EmployeesPage() {
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-headline font-extrabold text-on-surface">พนักงาน</h1>
+        <div className="flex items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => setSyncOpen(true)} className="rounded-xl font-bold">
+          <RefreshCw className="h-4 w-4 mr-1" />
+          ซิงค์จากแชท
+        </Button>
         <Button size="sm" onClick={openCreate} className="bg-primary text-on-primary rounded-xl font-bold hover:shadow-lg hover:shadow-primary/20 transition-all active:scale-95">
           <Plus className="h-4 w-4 mr-1" />
           เพิ่ม
         </Button>
+        </div>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogContent className="bg-surface-container-lowest border-surface-container-high rounded-3xl">
             <DialogHeader>
@@ -236,9 +255,10 @@ export default function EmployeesPage() {
                 <th className="text-left px-4 py-3 text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">แผนก</th>
                 <th className="text-left px-4 py-3 text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">LINE User ID</th>
                 <th className="text-left px-4 py-3 text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">สถานะ</th>
+                {logins && <th className="text-left px-4 py-3 text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">เข้าเว็บ (Gmail)</th>}
                 <th className="text-left px-4 py-3 text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">แอปผู้ช่วย AI</th>
                 <th className="text-left px-4 py-3 text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">วันที่เพิ่ม</th>
-                <th className="text-left px-4 py-3 text-[10px] font-bold text-on-surface-variant uppercase tracking-wider w-[140px]">แก้ไข</th>
+                <th className="text-left px-4 py-3 text-[10px] font-bold text-on-surface-variant uppercase tracking-wider w-[180px]">แก้ไข</th>
               </tr>
             </thead>
             <tbody>
@@ -259,6 +279,16 @@ export default function EmployeesPage() {
                   <td className="px-4 py-3">
                     <StatusBadge isActive={emp.isActive} label={emp.isActive ? 'ใช้งาน' : 'ไม่ใช้งาน'} />
                   </td>
+                  {logins && (
+                    <td className="px-4 py-3 text-sm">
+                      {(() => {
+                        const u = logins.find((x) => x.employeeId === emp._id);
+                        return u?.email
+                          ? <span className="text-on-surface">{u.email}</span>
+                          : <span className="text-on-surface-variant">-</span>;
+                      })()}
+                    </td>
+                  )}
                   <td className="px-4 py-3 text-sm">
                     {emp.assistantUsername ? (
                       <div className="space-y-0.5">
@@ -282,6 +312,16 @@ export default function EmployeesPage() {
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
+                      {logins && (
+                        <button
+                          onClick={() => setWebFor(emp)}
+                          title="ผูก Gmail สำหรับเข้าเว็บ"
+                          aria-label="ผูก Gmail สำหรับเข้าเว็บ"
+                          className="p-2 rounded-xl hover:bg-surface-container-low text-on-surface-variant hover:text-primary transition-colors"
+                        >
+                          <Mail className="h-4 w-4" />
+                        </button>
+                      )}
                       <button
                         onClick={() => setLoginFor(emp)}
                         title="ตั้งชื่อผู้ใช้/รหัสผ่านแอปผู้ช่วย AI"
@@ -308,6 +348,14 @@ export default function EmployeesPage() {
       )}
 
       <AssistantLoginDialog employee={loginFor} onClose={() => setLoginFor(null)} onSaved={fetchEmployees} />
+      <SyncFromChatDialog open={syncOpen} onClose={() => setSyncOpen(false)} onSaved={fetchEmployees} />
+      <WebLoginDialog
+        employee={webFor}
+        login={logins?.find((x) => x.employeeId === webFor?._id)}
+        groups={permGroups}
+        onClose={() => setWebFor(null)}
+        onSaved={fetchEmployees}
+      />
     </div>
   );
 }

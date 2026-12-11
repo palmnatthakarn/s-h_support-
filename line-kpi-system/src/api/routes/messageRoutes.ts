@@ -1,5 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { Message } from '../../models/Message';
+import { Types } from 'mongoose';
+import { Conversation } from '../../models/Conversation';
+import { groupScope, canSee } from '../../services/GroupScope';
 
 const router = Router({ mergeParams: true });
 
@@ -11,6 +14,16 @@ const MAX_LIMIT = 500;
 // base64 `data`, for light previews.
 router.get('/', async (req: Request, res: Response) => {
   const { conversationId } = req.params;
+  const scope = await groupScope(req);
+  if (scope !== null) {
+    const conv = Types.ObjectId.isValid(conversationId)
+      ? await Conversation.findById(conversationId).select('customerGroupId').lean()
+      : null;
+    if (!conv || !canSee(scope, conv.customerGroupId)) {
+      res.status(404).json({ error: 'Not found' });
+      return;
+    }
+  }
   const rawLimit = Number(req.query.limit);
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), MAX_LIMIT) : 0;
   const noMedia = req.query.noMedia === '1' || req.query.noMedia === 'true';

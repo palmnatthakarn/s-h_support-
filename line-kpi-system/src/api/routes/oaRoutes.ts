@@ -3,6 +3,7 @@ import { LineOa } from '../../models/LineOa';
 import { CustomerGroup } from '../../models/CustomerGroup';
 import { oaRegistry } from '../../services/OaRegistry';
 import { groupRegistry } from '../../services/GroupRegistry';
+import { groupScope, withGroup, canSee } from '../../services/GroupScope';
 
 const router = Router();
 
@@ -49,8 +50,8 @@ router.put('/:id', async (req: Request, res: Response) => {
 });
 
 // GET /api/v1/oas/groups/list  — list customer groups
-router.get('/groups/list', async (_req: Request, res: Response) => {
-  const groups = await CustomerGroup.find().sort({ createdAt: -1 }).lean();
+router.get('/groups/list', async (req: Request, res: Response) => {
+  const groups = await CustomerGroup.find(withGroup({}, await groupScope(req), undefined, '_id')).sort({ createdAt: -1 }).lean();
   res.json(groups);
 });
 
@@ -76,6 +77,7 @@ router.post('/groups', async (req: Request, res: Response) => {
 
 // PUT /api/v1/oas/groups/:id  — update a customer group
 router.put('/groups/:id', async (req: Request, res: Response) => {
+  if (!canSee(await groupScope(req), req.params.id)) { res.status(404).json({ error: 'Not found' }); return; }
   const group = await CustomerGroup.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
   if (!group) { res.status(404).json({ error: 'Not found' }); return; }
   await groupRegistry.refresh();

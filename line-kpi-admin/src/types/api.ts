@@ -18,6 +18,16 @@ export interface LineOa {
   updatedAt: string;
 }
 
+/** Someone who wrote in a LINE group but is not an employee yet */
+export interface EmployeeCandidate {
+  lineUserId: string;
+  name: string;
+  messageCount: number;
+  lastAt: string;
+  groups: { _id: string; name: string }[];
+  likelyStaff: boolean;
+}
+
 export interface Employee {
   _id: string;
   lineUserId: string;
@@ -221,7 +231,7 @@ export interface AiProviderGroup {
   providers: AiProviderInGroup[];
 }
 
-export type AiTaskName = 'issueAnalysis';
+export type AiTaskName = 'issueAnalysis' | 'taskTriage';
 
 export interface AiModelOption {
   id: string;
@@ -249,12 +259,14 @@ export type PermissionKey =
   | 'conversations'
   | 'settings'
   | 'users'
-  | 'permission-groups';
+  | 'permission-groups'
+  | 'tasks'
+  | 'all-groups';
 
 export const ALL_PERMISSION_KEYS: PermissionKey[] = [
   'dashboard', 'monitor', 'auto-resolve', 'groups', 'oas', 'employees',
   'summaries', 'issue-categories', 'conversations', 'settings',
-  'users', 'permission-groups',
+  'users', 'permission-groups', 'tasks', 'all-groups',
 ];
 
 export const PERMISSION_LABELS: Record<PermissionKey, string> = {
@@ -269,6 +281,8 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   'conversations': 'บทสนทนา',
   'settings': 'ตั้งค่าระบบ',
   'users': 'ผู้ใช้งาน',
+  'tasks': 'บอร์ดงาน',
+  'all-groups': 'ดูทุกกลุ่ม LINE (ไม่ติ๊ก = เห็นเฉพาะกลุ่มของพนักงานที่ผูกไว้)',
   'permission-groups': 'กลุ่มสิทธิ์',
 };
 
@@ -277,6 +291,9 @@ export interface UserInfo {
   displayName: string;
   isSuperAdmin: boolean;
   permissions: PermissionKey[];
+  /** From /auth/me only: which LINE groups this login sees (plan 043) */
+  groupAccess?: 'all' | 'some' | 'none';
+  employeeName?: string | null;
 }
 
 export interface PermissionGroup {
@@ -292,6 +309,9 @@ export interface AdminUser {
   _id: string;
   username: string;
   displayName: string;
+  email?: string;
+  /** LINE employee this login is (plan 043: decides which groups the user sees) */
+  employeeId?: string | null;
   groupId?: string | { _id: string; name: string; permissions: PermissionKey[] };
   additionalPermissions: PermissionKey[];
   isSuperAdmin: boolean;

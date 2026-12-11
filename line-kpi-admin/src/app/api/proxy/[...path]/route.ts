@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
+import { setLoginCookies, type LoginResult } from '@/lib/authCookies';
 
 const BACKEND_URL = process.env.BACKEND_URL ?? 'http://localhost:3000';
 const API_KEY = process.env.API_KEY ?? '';
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET ?? '');
-const IS_PROD = process.env.NODE_ENV === 'production';
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 
 /** True when the auth-token cookie is a valid, unexpired JWT signed with JWT_SECRET. */
 async function hasValidLogin(req: NextRequest): Promise<boolean> {
@@ -20,7 +19,7 @@ async function hasValidLogin(req: NextRequest): Promise<boolean> {
 }
 
 // Exact paths only: a prefix match would let "auth/..%2f<anything>" past the login gate.
-const AUTH_PATHS = new Set(['auth/login', 'auth/logout', 'auth/me']);
+const AUTH_PATHS = new Set(['auth/login', 'auth/logout', 'auth/me', 'auth/google/config']);
 
 async function proxy(req: NextRequest, path: string): Promise<NextResponse> {
   const isAuthPath = AUTH_PATHS.has(path);
@@ -68,26 +67,10 @@ async function proxy(req: NextRequest, path: string): Promise<NextResponse> {
       const data = await res.json().catch(() => ({}));
       return NextResponse.json(data, { status: res.status });
     }
-    const data = await res.json() as { token: string; user: { username: string; displayName: string; isSuperAdmin: boolean; permissions: string[] } };
+    const data = await res.json() as LoginResult;
     const response = NextResponse.json({ user: data.user });
 
-    // httpOnly cookie — not readable by JS, used by middleware
-    response.cookies.set('auth-token', data.token, {
-      httpOnly: true,
-      secure: IS_PROD,
-      sameSite: 'lax',
-      maxAge: COOKIE_MAX_AGE,
-      path: '/',
-    });
-
-    // Client-readable cookie — used by Sidebar to filter menus
-    response.cookies.set('user-info', JSON.stringify(data.user), {
-      httpOnly: false,
-      secure: IS_PROD,
-      sameSite: 'lax',
-      maxAge: COOKIE_MAX_AGE,
-      path: '/',
-    });
+    setLoginCookies(response, data);
 
     return response;
   }

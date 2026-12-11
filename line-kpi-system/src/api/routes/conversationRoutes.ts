@@ -3,6 +3,7 @@ import { Conversation } from '../../models/Conversation';
 import { AutoResolveLog } from '../../models/AutoResolveLog';
 import { TriageQueueItem } from '../../models/TriageQueueItem';
 import { readOptionalAdmin } from '../middleware/jwtAuth';
+import { groupScope, withGroup, canSee } from '../../services/GroupScope';
 
 const MONITOR_NOTE = 'ยืนยันจากหน้า Monitor';
 
@@ -21,8 +22,7 @@ router.get('/', async (req: Request, res: Response) => {
   const parsedLimit = Number.parseInt(limitStr ?? '', 10);
   const limit = parsedLimit >= 1 ? Math.min(parsedLimit, 2000) : 200;
 
-  const filter: Record<string, unknown> = {};
-  if (groupId) filter.customerGroupId = groupId;
+  const filter: Record<string, unknown> = withGroup({}, await groupScope(req), groupId);
   if (status) filter.status = status;
 
   if (date) {
@@ -68,8 +68,8 @@ router.get('/grouped', async (req: Request, res: Response) => {
   const pipeline: object[] = [
     // Use index { lastMessageAt: -1 }
     { $sort: { lastMessageAt: -1 } },
-    // Only open conversations for response-status logic
-    { $match: { status: 'open' } },
+    // Only open conversations for response-status logic (only the caller's groups, plan 043)
+    { $match: withGroup({ status: 'open' }, await groupScope(req)) },
     // Keep only the latest conversation per group
     {
       $group: {
@@ -199,6 +199,12 @@ router.patch('/:id', async (req: Request, res: Response) => {
     return;
   }
 
+  const target = await Conversation.findById(req.params.id).select('customerGroupId').lean();
+  if (!target || !canSee(await groupScope(req), target.customerGroupId)) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+
   const conv = await Conversation.findByIdAndUpdate(
     req.params.id,
     { $set: { responseStatusOverride } },
@@ -243,7 +249,7 @@ router.get('/:id', async (req: Request, res: Response) => {
     .populate('participantEmployeeIds', 'name employeeCode')
     .lean();
 
-  if (!conversation) {
+  if (!conversation || !canSee(await groupScope(req), conversation.customerGroupId)) {
     res.status(404).json({ error: 'Not found' });
     return;
   }

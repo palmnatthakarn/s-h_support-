@@ -31,6 +31,8 @@ export const authApi = {
     apiFetch<{ ok: boolean }>(`${P}/auth/logout`, { method: 'POST' }),
   me: () =>
     apiFetch<import('@/types/api').UserInfo>(`${P}/auth/me`),
+  googleConfig: () =>
+    apiFetch<{ enabled: boolean }>(`${P}/auth/google/config`),
 };
 
 // ---- Admin Users ----
@@ -40,12 +42,16 @@ export const adminUsersApi = {
     username: string;
     password: string;
     displayName: string;
+    email?: string;
+    employeeId?: string;
     groupId?: string;
     additionalPermissions?: import('@/types/api').PermissionKey[];
   }) => apiFetch<import('@/types/api').AdminUser>(`${P}/admin/users`, { method: 'POST', body: JSON.stringify(body) }),
   get: (id: string) => apiFetch<import('@/types/api').AdminUser>(`${P}/admin/users/${id}`),
   update: (id: string, body: Partial<{
     displayName: string;
+    email: string | null;
+    employeeId: string | null;
     groupId: string | null;
     additionalPermissions: import('@/types/api').PermissionKey[];
     isActive: boolean;
@@ -57,6 +63,12 @@ export const adminUsersApi = {
     }),
   delete: (id: string) =>
     apiFetch<{ ok: boolean }>(`${P}/admin/users/${id}`, { method: 'DELETE' }),
+  /** Make or update the web (Gmail) login of a LINE employee */
+  forEmployee: (employeeId: string, body: { email: string; groupId?: string }) =>
+    apiFetch<{ ok: boolean; user: import('@/types/api').AdminUser | null }>(`${P}/admin/users/for-employee/${employeeId}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
 };
 
 // ---- Admin Permission Groups ----
@@ -91,6 +103,14 @@ export const oasApi = {
 // ---- Employees ----
 export const employeesApi = {
   list: () => apiFetch<import('@/types/api').Employee[]>(`${P}/employees`),
+  /** LINE senders who are not employees yet ("ซิงค์จากแชท") */
+  candidates: (days = 90) =>
+    apiFetch<import('@/types/api').EmployeeCandidate[]>(`${P}/employees/candidates?days=${days}`),
+  bulkAdd: (items: { lineUserId: string; name: string; department?: string }[]) =>
+    apiFetch<{ created: { _id: string; name: string; employeeCode: string }[]; skipped: string[] }>(`${P}/employees/bulk`, {
+      method: 'POST',
+      body: JSON.stringify({ items }),
+    }),
   create: (body: { lineUserId: string; name: string; employeeCode: string; department?: string }) =>
     apiFetch(`${P}/employees`, { method: 'POST', body: JSON.stringify(body) }),
   update: (id: string, body: Partial<import('@/types/api').Employee>) =>
@@ -302,4 +322,68 @@ export const autoResolveApi = {
       method: 'PATCH',
       body: JSON.stringify({ mode }),
     }),
+};
+
+// ---- Task board ----
+const tq = (p: Record<string, string | undefined>) => {
+  const q = new URLSearchParams();
+  Object.entries(p).forEach(([k, v]) => { if (v) q.set(k, v); });
+  const s = q.toString();
+  return s ? `?${s}` : '';
+};
+const post = (path: string, body: unknown) =>
+  apiFetch<{ ok: boolean }>(`${P}/tasks/${path}`, { method: 'POST', body: JSON.stringify(body) });
+
+export const tasksApi = {
+  meta: () => apiFetch<import('@/lib/tasks').TaskMeta>(`${P}/tasks/meta`),
+  list: (f: { department?: string; scope?: 'open' | 'all'; mine?: boolean; q?: string }) =>
+    apiFetch<import('@/lib/tasks').TaskItem[]>(
+      `${P}/tasks${tq({ department: f.department, scope: f.scope, mine: f.mine ? '1' : undefined, q: f.q })}`
+    ),
+  get: (id: string) => apiFetch<import('@/lib/tasks').TaskDetail>(`${P}/tasks/${id}`),
+  create: (body: {
+    department: string; title: string; description?: string; categoryCode?: string;
+    priority?: string; messageIds?: string[]; ownerId?: string;
+  }) => apiFetch<{ id: string; no: number }>(`${P}/tasks`, { method: 'POST', body: JSON.stringify(body) }),
+  edit: (id: string, body: { title?: string; description?: string; categoryCode?: string; priority?: string; version: number }) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  claim: (id: string) => post(`${id}/claim`, {}),
+  assign: (id: string, userId: string, version: number) => post(`${id}/assign`, { userId, version }),
+  transition: (id: string, to: import('@/lib/tasks').TaskStatus, version: number, reason?: string) =>
+    post(`${id}/transition`, { to, version, reason }),
+  close: (id: string, note: string, version: number) => post(`${id}/close`, { note, version }),
+  reopen: (id: string, reason: string, version: number) => post(`${id}/reopen`, { reason, version }),
+  transfer: (id: string, department: string, reason: string, version: number) => post(`${id}/transfer`, { department, reason, version }),
+  cancel: (id: string, reason: string, version: number) => post(`${id}/cancel`, { reason, version }),
+  note: (id: string, note: string) => post(`${id}/notes`, { note }),
+  team: () => apiFetch<import('@/lib/tasks').TeamData>(`${P}/tasks/team`),
+  saveTeamUser: (userId: string, body: { role?: string; departments?: string[]; employeeId?: string }) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/team/${userId}`, { method: 'PUT', body: JSON.stringify(body) }),
+  saveDepartment: (code: string, body: { name?: string; acceptMin?: number; responseMin?: number; resolveMin?: number; notifyGroupId?: string }) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/departments/${code}`, { method: 'PUT', body: JSON.stringify(body) }),
+  // AI คัดแยก (task 040)
+  triageCount: () => apiFetch<{ count: number }>(`${P}/tasks/triage/count`),
+  triageList: () => apiFetch<import('@/lib/tasks').TriageItem[]>(`${P}/tasks/triage`),
+  triageAccept: (id: string, body: { department: string; title: string; description?: string; categoryCode?: string; priority?: string; ownerId?: string }) =>
+    apiFetch<{ id: string; no: number }>(`${P}/tasks/triage/${id}/accept`, { method: 'POST', body: JSON.stringify(body) }),
+  triageAppend: (id: string, taskId: string) =>
+    apiFetch<{ id: string; no: number }>(`${P}/tasks/triage/${id}/append`, { method: 'POST', body: JSON.stringify({ taskId }) }),
+  triageReject: (id: string) => apiFetch<{ ok: boolean }>(`${P}/tasks/triage/${id}/reject`, { method: 'POST', body: '{}' }),
+  triageSettings: () => apiFetch<import('@/lib/tasks').TriageSettings>(`${P}/tasks/triage/settings`),
+  saveTriageSettings: (body: Partial<Pick<import('@/lib/tasks').TriageSettings, 'enabled' | 'mode' | 'quietMinutes' | 'autoConfidence' | 'appBaseUrl'>>) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/triage/settings`, { method: 'PUT', body: JSON.stringify(body) }),
+  triageStats: (days = 30) => apiFetch<import('@/lib/tasks').TriageStats>(`${P}/tasks/triage/stats?days=${days}`),
+  triageRun: () => apiFetch<import('@/lib/tasks').TriageRun>(`${P}/tasks/triage/run`, { method: 'POST', body: '{}' }),
+  testNotify: (department: string) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/triage/test-notify`, { method: 'POST', body: JSON.stringify({ department }) }),
+  // Google Sheets (task 041)
+  sheets: () => apiFetch<import('@/lib/tasks').SheetsData>(`${P}/tasks/sheets`),
+  saveSheetsSettings: (webhookBaseUrl: string) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/sheets/settings`, { method: 'PUT', body: JSON.stringify({ webhookBaseUrl }) }),
+  addSheet: (body: { name: string; defaultDepartment: string; sheetUrl?: string }) =>
+    apiFetch<{ source: import('@/lib/tasks').SheetSourceInfo; token: string }>(`${P}/tasks/sheets`, { method: 'POST', body: JSON.stringify(body) }),
+  saveSheet: (id: string, body: Partial<Pick<import('@/lib/tasks').SheetSourceInfo, 'name' | 'enabled' | 'columns' | 'useAi' | 'lockDepartment' | 'defaultDepartment' | 'sheetUrl' | 'alertColumns' | 'dateHeader' | 'dateColumn' | 'dateFillRequires'>>) =>
+    apiFetch<{ ok: boolean }>(`${P}/tasks/sheets/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  newSheetToken: (id: string) => apiFetch<{ token: string }>(`${P}/tasks/sheets/${id}/token`, { method: 'POST', body: '{}' }),
+  deleteSheet: (id: string) => apiFetch<{ ok: boolean }>(`${P}/tasks/sheets/${id}`, { method: 'DELETE' }),
 };

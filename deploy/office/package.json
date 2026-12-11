@@ -1,0 +1,15 @@
+{
+  "name": "office-deploy",
+  "private": true,
+  "description": "pm2 สำหรับรัน backend / admin / worker บนเครื่องออฟฟิศ (ดู README.md)",
+  "scripts": {
+    "start": "pm2 start ecosystem.config.cjs && pm2 save",
+    "restart": "pm2 restart ecosystem.config.cjs --update-env && pm2 save",
+    "stop": "pm2 stop ecosystem.config.cjs",
+    "status": "pm2 status",
+    "logs": "pm2 logs --lines 100"
+  },
+  "devDependencies": {
+    "pm2": "^6.0.0"
+  }
+}
