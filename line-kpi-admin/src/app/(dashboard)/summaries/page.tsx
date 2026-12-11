@@ -17,6 +17,7 @@ import {
   Users, FileText, Tag, Loader2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { TaskKpiPanel } from './TaskKpiPanel';
 
 // ============================================================
 // Main Page (wrapped in Suspense for useSearchParams)
@@ -256,6 +257,9 @@ function SummariesContent() {
           </div>
         </div>
       )}
+
+      {/* Per-person task board KPI */}
+      <TaskKpiPanel date={date} />
 
       {/* Summary Cards */}
       {report && report.status === 'complete' ? (

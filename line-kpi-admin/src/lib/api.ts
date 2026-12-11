@@ -336,6 +336,8 @@ const post = (path: string, body: unknown) =>
 
 export const tasksApi = {
   meta: () => apiFetch<import('@/lib/tasks').TaskMeta>(`${P}/tasks/meta`),
+  /** per-person KPI for a range of days (สรุปรายวัน) */
+  kpi: (from: string, to: string) => apiFetch<import('@/lib/tasks').TaskKpiReport>(`${P}/tasks/kpi${tq({ from, to })}`),
   list: (f: { department?: string; scope?: 'open' | 'all'; mine?: boolean; q?: string }) =>
     apiFetch<import('@/lib/tasks').TaskItem[]>(
       `${P}/tasks${tq({ department: f.department, scope: f.scope, mine: f.mine ? '1' : undefined, q: f.q })}`

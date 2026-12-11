@@ -232,3 +232,22 @@ export interface SheetsData { webhookBaseUrl: string; sources: SheetSourceInfo[]
 export const deptName = (departments: DepartmentInfo[], code: string) => departments.find((d) => d.code === code)?.name ?? code;
 export const categoryName = (categories: CategoryInfo[], code: string) =>
   code ? `${code} ${categories.find((c) => c.code === code)?.name ?? ''}`.trim() : '';
+
+/** GET /tasks/kpi — per-person board KPI for a range of Bangkok days */
+export interface PersonKpi {
+  userId: string;
+  name: string;
+  received: number;
+  receivedOnTime: number;
+  closed: number;
+  closedOnTime: number;
+  avgResolveMin: number | null;
+  openNow: number;
+  byDepartment: Partial<Record<Department, number>>;
+}
+export interface TaskKpiReport {
+  from: string;
+  to: string;
+  people: PersonKpi[];
+  departments: { code: Department; name: string; created: number; closed: number; unassignedNow: number }[];
+}
