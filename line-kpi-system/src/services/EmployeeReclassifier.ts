@@ -1,15 +1,20 @@
 import { Types } from 'mongoose';
 import { Message } from '../models/Message';
 import { Conversation } from '../models/Conversation';
+import { TriageQueueItem } from '../models/TriageQueueItem';
+import { AutoResolveLog } from '../models/AutoResolveLog';
+
+/** How far back a newly added employee's messages are re-labelled (open chats are rarely older) */
+const LOOKBACK_DAYS = 30;
 
 /**
- * Re-classifies today's messages that were wrongly stored as 'customer'
+ * Re-classifies the last LOOKBACK_DAYS days of messages that were wrongly stored as 'customer'
  * because the employee wasn't in MasterIdCache at the time of the webhook.
  *
  * เรียกหลังเพิ่ม/แก้ไข Employee เพื่อให้สถานะ monitor ถูกต้อง
  *
  * ขั้นตอน:
- * 1. หา Message วันนี้ที่มี lineUserId ตรง แต่ senderType = 'customer' (ถูก classify ผิด)
+ * 1. หา Message ย้อนหลัง LOOKBACK_DAYS วัน ที่มี lineUserId ตรง แต่ senderType = 'customer' (ถูก classify ผิด)
  * 2. Update senderType → 'employee' + ใส่ employeeId
  * 3. Recalculate Conversation metrics (lastCustomerMessageAt, lastEmployeeMessageAt, counts, participants)
  */
@@ -17,17 +22,13 @@ export async function reclassifyEmployeeMessages(
   lineUserId: string,
   employeeId: Types.ObjectId
 ): Promise<void> {
-  const now = new Date();
-  const todayStart = new Date(
-    `${now.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })}T00:00:00+07:00`
-  );
-  const todayEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
+  const since = new Date(Date.now() - LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
 
   // 1. หา messages ที่ classify ผิด
   const wrongMessages = await Message.find({
     lineUserId,
     senderType: 'customer',
-    timestamp: { $gte: todayStart, $lt: todayEnd },
+    timestamp: { $gte: since },
   })
     .select('conversationId')
     .lean();
@@ -43,7 +44,7 @@ export async function reclassifyEmployeeMessages(
     {
       lineUserId,
       senderType: 'customer',
-      timestamp: { $gte: todayStart, $lt: todayEnd },
+      timestamp: { $gte: since },
     },
     { $set: { senderType: 'employee', employeeId } }
   );
@@ -126,6 +127,19 @@ async function recalculateConversationMetrics(conversationId: Types.ObjectId): P
   }
 
   await Conversation.updateOne({ _id: conversationId }, updateOp);
+
+  // No customer message left → nothing for AI to review: drop queued/pending reviews of this chat
+  if (!custResult) {
+    const why = 'ข้อความเป็นของพนักงาน (เพิ่มพนักงานทีหลัง)';
+    await TriageQueueItem.updateMany(
+      { conversationId, status: { $in: ['pending', 'claimed'] } },
+      { $set: { status: 'expired', expiredReason: why }, $unset: { leaseUntil: 1 } }
+    );
+    await AutoResolveLog.updateMany(
+      { conversationId, status: 'pending_review' },
+      { $set: { status: 'expired', expiredReason: why } }
+    );
+  }
 
   console.info(`[EmployeeReclassifier] Recalculated conversation ${conversationId}`);
 }

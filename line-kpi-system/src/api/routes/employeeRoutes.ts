@@ -109,7 +109,7 @@ router.post('/', async (req: Request, res: Response) => {
 
   const emp = await Employee.create({ lineUserId, name, employeeCode, department, assignedGroupIds });
   await masterIdCache.refresh();
-  // Re-classify messages วันนี้ที่อาจถูกเก็บเป็น 'customer' ขณะที่ยังไม่มีพนักงานนี้ในระบบ
+  // Re-classify messages (30 วัน) ที่อาจถูกเก็บเป็น 'customer' ขณะที่ยังไม่มีพนักงานนี้ในระบบ
   reclassifyEmployeeMessages(lineUserId, emp._id as Types.ObjectId).catch((err) =>
     console.warn('[employeeRoutes] reclassify failed:', err)
   );
