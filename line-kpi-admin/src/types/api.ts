@@ -261,12 +261,13 @@ export type PermissionKey =
   | 'users'
   | 'permission-groups'
   | 'tasks'
-  | 'all-groups';
+  | 'all-groups'
+  | 'team-settings';
 
 export const ALL_PERMISSION_KEYS: PermissionKey[] = [
   'dashboard', 'monitor', 'auto-resolve', 'groups', 'oas', 'employees',
   'summaries', 'issue-categories', 'conversations', 'settings',
-  'users', 'permission-groups', 'tasks', 'all-groups',
+  'users', 'permission-groups', 'tasks', 'all-groups', 'team-settings',
 ];
 
 export const PERMISSION_LABELS: Record<PermissionKey, string> = {
@@ -283,6 +284,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   'users': 'ผู้ใช้งาน',
   'tasks': 'บอร์ดงาน',
   'all-groups': 'ดูทุกกลุ่ม LINE (ไม่ติ๊ก = เห็นเฉพาะกลุ่มของพนักงานที่ผูกไว้)',
+  'team-settings': 'ตั้งค่าทีม (บทบาท ฝ่าย SLA ชีต AI คัดแยก)',
   'permission-groups': 'กลุ่มสิทธิ์',
 };
 

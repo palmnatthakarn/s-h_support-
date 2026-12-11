@@ -34,7 +34,8 @@ router.use(async (req: Request, _res: Response, next: NextFunction) => {
 
 const actor = (req: Request) => req.taskActor!;
 /** Team and SLA settings: superadmin or the `users` permission */
-const canManageTeam = (req: Request) => !!req.adminUser && (req.adminUser.isSuperAdmin || req.adminUser.permissions.includes('users'));
+/** ตั้งค่าทีม (บทบาท/ฝ่าย/SLA/ชีต/AI คัดแยก): superadmin or the `team-settings` permission */
+const canManageTeam = (req: Request) => !!req.adminUser && (req.adminUser.isSuperAdmin || req.adminUser.permissions.includes('team-settings'));
 
 // GET /api/v1/tasks/meta — who I am, departments + SLA, people, categories
 router.get('/meta', async (req: Request, res: Response) => {
@@ -80,7 +81,7 @@ router.get('/', async (req: Request, res: Response) => {
 
 // GET /api/v1/tasks/team — every active user with task role, departments and linked employee
 router.get('/team', async (req: Request, res: Response) => {
-  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่าทีมได้เฉพาะผู้ดูแลผู้ใช้');
+  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่าทีมได้เฉพาะผู้มีสิทธิ์ตั้งค่าทีม');
   const [users, employees] = await Promise.all([
     AdminUser.find().select('username displayName isSuperAdmin isActive taskRole departments employeeId').sort({ displayName: 1 }).lean(),
     Employee.find({ isActive: true }).select('name employeeCode department').sort({ name: 1 }).lean(),
@@ -96,7 +97,7 @@ router.get('/team', async (req: Request, res: Response) => {
 
 // PUT /api/v1/tasks/team/:userId { role, departments, employeeId }
 router.put('/team/:userId', async (req: Request, res: Response) => {
-  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่าทีมได้เฉพาะผู้ดูแลผู้ใช้');
+  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่าทีมได้เฉพาะผู้มีสิทธิ์ตั้งค่าทีม');
   if (!Types.ObjectId.isValid(req.params.userId)) throw new HttpError(400, 'รหัสผู้ใช้ไม่ถูกต้อง');
   const { role, departments, employeeId } = req.body as { role?: unknown; departments?: unknown; employeeId?: unknown };
   const set: Record<string, unknown> = {};
@@ -120,7 +121,7 @@ router.put('/team/:userId', async (req: Request, res: Response) => {
 
 // PUT /api/v1/tasks/departments/:code { name, acceptMin, responseMin, resolveMin }
 router.put('/departments/:code', async (req: Request, res: Response) => {
-  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่า SLA ได้เฉพาะผู้ดูแลผู้ใช้');
+  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่า SLA ได้เฉพาะผู้มีสิทธิ์ตั้งค่าทีม');
   if (!DEPARTMENTS.includes(req.params.code as never)) throw new HttpError(404, 'ไม่พบฝ่าย');
   const body = req.body as Record<string, unknown>;
   const set: Record<string, unknown> = {};

@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Users, Bot, UserCheck,
   BarChart2, FileText, MessageSquare, Activity, Settings, Tag,
-  Shield, UserCog, LogOut, ClipboardCheck, KanbanSquare
+  Shield, UserCog, LogOut, ClipboardCheck, KanbanSquare, Settings2, ChevronDown
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -12,9 +12,17 @@ import type { PermissionKey, UserInfo } from '@/types/api';
 import { authApi } from '@/lib/api';
 import { useState, useEffect } from 'react';
 
-const navItems: { label: string; href: string; icon: React.ElementType; permission: PermissionKey }[] = [
+interface NavItem { label: string; href: string; icon: React.ElementType; permission: PermissionKey; children?: NavItem[] }
+
+const navItems: NavItem[] = [
   { label: 'แดชบอร์ด', href: '/', icon: LayoutDashboard, permission: 'dashboard' },
-  { label: 'บอร์ดงาน', href: '/tasks', icon: KanbanSquare, permission: 'tasks' },
+  {
+    label: 'บอร์ดงาน', href: '/tasks', icon: KanbanSquare, permission: 'tasks',
+    children: [
+      { label: 'บอร์ด', href: '/tasks', icon: KanbanSquare, permission: 'tasks' },
+      { label: 'ตั้งค่าทีม', href: '/tasks/team', icon: Settings2, permission: 'team-settings' },
+    ],
+  },
   { label: 'จอ Monitor', href: '/monitor', icon: Activity, permission: 'monitor' },
   { label: 'ตรวจ Auto-Resolve', href: '/auto-resolve', icon: ClipboardCheck, permission: 'auto-resolve' },
   { label: 'กลุ่มลูกค้า', href: '/groups', icon: Users, permission: 'groups' },
@@ -54,11 +62,22 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     setUserInfo(getUserInfo());
   }, []);
 
-  const visibleItems = navItems.filter((item) => {
-    if (!userInfo) return true; // ก่อน hydrate: show all (middleware handles protection)
+  const allowed = (item: NavItem) => {
+    if (!userInfo) return !item.children && item.permission !== 'team-settings'; // ก่อน hydrate (middleware handles protection)
     if (userInfo.isSuperAdmin) return true;
     return userInfo.permissions.includes(item.permission);
+  };
+  const visibleItems = navItems.filter(allowed).map((item) => {
+    const children = item.children?.filter(allowed);
+    // a group with one visible entry is just a link
+    return children && children.length > 1 ? { ...item, children } : { ...item, children: undefined };
   });
+  const isActive = (href: string, exact = false) => (href === '/' || exact ? pathname === href : pathname.startsWith(href));
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const linkClass = (active: boolean) => cn(
+    'flex items-center gap-3 px-4 py-3 text-sm transition-all duration-200 ease-in-out group',
+    active ? 'bg-card text-primary font-semibold rounded-l-xl shadow-sm' : 'text-on-surface/70 hover:text-primary hover:bg-card/50 rounded-l-xl'
+  );
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -99,8 +118,36 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
 
       {/* Nav */}
       <nav className="flex-1 space-y-1 pr-4 overflow-y-auto">
-        {visibleItems.map(({ label, href, icon: Icon }) => {
-          const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
+        {visibleItems.map(({ label, href, icon: Icon, children }) => {
+          if (children) {
+            const inside = pathname.startsWith(href);
+            const open = openGroup === href || (openGroup === null && inside);
+            return (
+              <div key={href}>
+                <button type="button" onClick={() => setOpenGroup(open ? '' : href)} className={cn(linkClass(false), 'w-full', inside && 'text-primary font-semibold')} aria-expanded={open}>
+                  <Icon className="w-5 h-5 flex-shrink-0 transition-transform group-hover:scale-110" />
+                  <span className="flex-1 text-left">{label}</span>
+                  <ChevronDown className={cn('w-4 h-4 transition-transform', open && 'rotate-180')} />
+                </button>
+                {open && (
+                  <div className="ml-6 space-y-1 mt-1">
+                    {children.map((c) => {
+                      const exact = children.some((o) => o.href !== c.href && o.href.startsWith(c.href));
+                      const active = isActive(c.href, exact);
+                      const CIcon = c.icon;
+                      return (
+                        <Link key={c.href} href={c.href} onClick={handleNavClick} className={cn(linkClass(active), 'py-2')}>
+                          <CIcon className="w-4 h-4 flex-shrink-0" />
+                          {c.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          }
+          const active = isActive(href);
           return (
             <Link
               key={href}
