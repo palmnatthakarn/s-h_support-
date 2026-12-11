@@ -16,12 +16,13 @@ export type PermissionKey =
   | 'tasks'
   /** See every LINE group; without it a user sees only their linked employee's groups (plan 043) */
   | 'all-groups'
-  | 'team-settings';
+  | 'team-settings'
+  | 'kpi';
 
 export const ALL_PERMISSION_KEYS: PermissionKey[] = [
   'dashboard', 'monitor', 'auto-resolve', 'groups', 'oas', 'employees',
   'summaries', 'issue-categories', 'conversations', 'settings',
-  'users', 'permission-groups', 'tasks', 'all-groups', 'team-settings',
+  'users', 'permission-groups', 'tasks', 'all-groups', 'team-settings', 'kpi',
 ];
 
 export interface IPermissionGroup extends Document {

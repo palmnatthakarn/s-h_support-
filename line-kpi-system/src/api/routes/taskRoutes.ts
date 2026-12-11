@@ -17,8 +17,6 @@ import { DEPARTMENTS, TASK_ROLES, isDepartment, type TaskRole } from '../../type
  * Task board — /api/v1/tasks (API key + JWT + permission `tasks`, set in router.ts).
  * Who may do what inside the board is the user's task role and departments (TaskService).
  */
-import { taskKpi, bangkokDay } from '../../services/TaskKpi';
-
 const router = Router();
 
 declare module 'express-serve-static-core' {
@@ -57,18 +55,6 @@ router.get('/meta', async (req: Request, res: Response) => {
     })),
     categories: categories.map((c) => ({ code: c.code, name: c.name, department: c.department })),
   });
-});
-
-// GET /api/v1/tasks/kpi?from=YYYY-MM-DD&to=YYYY-MM-DD — per-person KPI ("สรุปรายวัน")
-// admins see every department, everyone else the departments they belong to
-router.get('/kpi', async (req: Request, res: Response) => {
-  const today = bangkokDay();
-  const from = typeof req.query.from === 'string' && req.query.from ? req.query.from : today;
-  const to = typeof req.query.to === 'string' && req.query.to ? req.query.to : from;
-  const a = actor(req);
-  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
-  if (!(days >= 0 && days <= 366)) throw new HttpError(400, 'ช่วงวันที่ไม่ถูกต้อง (ไม่เกิน 1 ปี)');
-  res.json(await taskKpi(from, to, a.role === 'admin' ? null : a.departments));
 });
 
 // GET /api/v1/tasks?department=&scope=open|all&mine=1&q=

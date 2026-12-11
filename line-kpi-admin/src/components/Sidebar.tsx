@@ -29,10 +29,10 @@ const navItems: NavItem[] = [
   { label: 'LINE OA', href: '/oas', icon: Bot, permission: 'oas' },
   { label: 'พนักงาน', href: '/employees', icon: UserCheck, permission: 'employees' },
   {
-    label: 'รายงาน', href: '#reports', icon: BarChart3, permission: 'summaries',
+    label: 'รายงาน', href: '#reports', icon: BarChart3, permission: 'summaries', // shown when any entry is allowed
     children: [
       { label: 'สรุปรายวัน', href: '/summaries', icon: FileText, permission: 'summaries' },
-      { label: 'KPI งานรายคน', href: '/kpi', icon: Trophy, permission: 'tasks' },
+      { label: 'KPI งานรายคน', href: '/kpi', icon: Trophy, permission: 'kpi' },
     ],
   },
   { label: 'ประเภทปัญหา', href: '/issue-categories', icon: Tag, permission: 'issue-categories' },

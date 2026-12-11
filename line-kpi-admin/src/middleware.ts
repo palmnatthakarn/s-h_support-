@@ -12,7 +12,7 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/oas': 'oas',
   '/employees': 'employees',
   '/summaries': 'summaries',
-  '/kpi': 'tasks',
+  '/kpi': 'kpi',
   '/issue-categories': 'issue-categories',
   '/conversations': 'conversations',
   '/settings': 'settings',
