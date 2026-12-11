@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Users, Bot, UserCheck,
   BarChart2, FileText, MessageSquare, Activity, Settings, Tag,
-  Shield, UserCog, LogOut, ClipboardCheck, KanbanSquare, Settings2, ChevronDown
+  Shield, UserCog, LogOut, ClipboardCheck, KanbanSquare, Settings2, ChevronDown, Trophy, BarChart3
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -28,7 +28,13 @@ const navItems: NavItem[] = [
   { label: 'กลุ่มลูกค้า', href: '/groups', icon: Users, permission: 'groups' },
   { label: 'LINE OA', href: '/oas', icon: Bot, permission: 'oas' },
   { label: 'พนักงาน', href: '/employees', icon: UserCheck, permission: 'employees' },
-  { label: 'สรุปรายวัน', href: '/summaries', icon: FileText, permission: 'summaries' },
+  {
+    label: 'รายงาน', href: '#reports', icon: BarChart3, permission: 'summaries',
+    children: [
+      { label: 'สรุปรายวัน', href: '/summaries', icon: FileText, permission: 'summaries' },
+      { label: 'KPI งานรายคน', href: '/kpi', icon: Trophy, permission: 'tasks' },
+    ],
+  },
   { label: 'ประเภทปัญหา', href: '/issue-categories', icon: Tag, permission: 'issue-categories' },
   { label: 'บทสนทนา', href: '/conversations', icon: MessageSquare, permission: 'conversations' },
   { label: 'ตั้งค่าระบบ', href: '/settings', icon: Settings, permission: 'settings' },
@@ -67,10 +73,13 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     if (userInfo.isSuperAdmin) return true;
     return userInfo.permissions.includes(item.permission);
   };
-  const visibleItems = navItems.filter(allowed).map((item) => {
+  const visibleItems = navItems.filter((item) => (item.children ? item.children.some(allowed) : allowed(item))).map((item) => {
     const children = item.children?.filter(allowed);
     // a group with one visible entry is just a link
-    return children && children.length > 1 ? { ...item, children } : { ...item, children: undefined };
+    if (children && children.length > 1) return { ...item, children };
+    // one entry left: a real page keeps its own name (บอร์ดงาน); a heading-only group (#…) shows the entry (สรุปรายวัน)
+    if (children?.length === 1) return item.href.startsWith('#') ? { ...children[0], children: undefined } : { ...item, children: undefined };
+    return { ...item, children: undefined };
   });
   const isActive = (href: string, exact = false) => (href === '/' || exact ? pathname === href : pathname.startsWith(href));
   const [openGroup, setOpenGroup] = useState<string | null>(null);
@@ -120,7 +129,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       <nav className="flex-1 space-y-1 pr-4 overflow-y-auto">
         {visibleItems.map(({ label, href, icon: Icon, children }) => {
           if (children) {
-            const inside = pathname.startsWith(href);
+            const inside = children.some((c) => pathname.startsWith(c.href));
             const open = openGroup === href || (openGroup === null && inside);
             return (
               <div key={href}>

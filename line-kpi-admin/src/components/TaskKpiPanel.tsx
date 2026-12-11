@@ -61,7 +61,7 @@ export function TaskKpiPanel({ date }: { date: string }) {
     <section className="rounded-3xl bg-surface-container-lowest border border-surface-container-high/40 p-5 space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="text-lg font-headline font-extrabold text-on-surface">KPI งานรายคน</h2>
+          <h2 className="text-lg font-headline font-extrabold text-on-surface">สรุปรายคน</h2>
           <p className="text-xs text-on-surface-variant">
             จากบอร์ดงาน{data ? ` · ${data.from === data.to ? data.from : `${data.from} ถึง ${data.to}`}` : ''} · รับงาน = กดรับเองหรือถูกมอบ · ปิดงานนับให้เจ้าของงาน · ทัน SLA ตามเวลาของแต่ละฝ่าย
           </p>
