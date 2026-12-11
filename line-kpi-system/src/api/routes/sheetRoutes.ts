@@ -12,9 +12,10 @@ import { isDepartment } from '../../types/tasks';
  */
 const router = Router();
 
-const canManageTeam = (req: Request) => !!req.adminUser && (req.adminUser.isSuperAdmin || req.adminUser.permissions.includes('users'));
+/** ตั้งค่าทีม (บทบาท/ฝ่าย/SLA/ชีต/AI คัดแยก): superadmin or the `team-settings` permission */
+const canManageTeam = (req: Request) => !!req.adminUser && (req.adminUser.isSuperAdmin || req.adminUser.permissions.includes('team-settings'));
 router.use((req, _res, next) => {
-  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่าได้เฉพาะผู้ดูแลผู้ใช้');
+  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่าได้เฉพาะผู้มีสิทธิ์ตั้งค่าทีม');
   next();
 });
 

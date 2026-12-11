@@ -19,6 +19,7 @@ import { dailyReportRoutes } from './routes/dailyReportRoutes';
 import { autoResolveAgentRoutes, autoResolveAdminRoutes } from './routes/autoResolveRoutes';
 import { layer1Routes } from './routes/layer1Routes';
 import { taskRoutes } from './routes/taskRoutes';
+import { kpiRoutes } from './routes/kpiRoutes';
 
 const apiRouter = Router();
 
@@ -51,5 +52,8 @@ apiRouter.use('/admin/layer1', jwtAuth, layer1Routes);
 
 // ── Task board (API key + JWT + 'tasks'; roles inside the board in TaskService) ──
 apiRouter.use('/tasks', jwtAuth, requirePermission('tasks'), taskRoutes);
+
+// ── Reports: per-person task KPI (API key + JWT + 'kpi') ──
+apiRouter.use('/reports/kpi', jwtAuth, requirePermission('kpi'), kpiRoutes);
 
 export { apiRouter };

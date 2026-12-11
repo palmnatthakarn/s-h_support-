@@ -1,8 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
-import { Inbox, KanbanSquare, Plus, Settings2, RefreshCw } from 'lucide-react';
+import { Inbox, KanbanSquare, Plus, RefreshCw } from 'lucide-react';
 import { tasksApi } from '@/lib/api';
 import {
   COLUMNS, dur, slaOf, type TaskItem, type TaskMeta, type TaskStatus,
@@ -146,11 +145,6 @@ function TaskBoard() {
           <input className={`${field} w-44`} placeholder="ค้นหา หรือ #เลขงาน" value={q} onChange={(e) => setQ(e.target.value)} />
         </form>
         <Btn kind="ghost" onClick={refresh} aria-label="โหลดใหม่"><RefreshCw className="w-4 h-4" /></Btn>
-        {meta?.me.canManageTeam && (
-          <Link href="/tasks/team" className="px-3 py-1.5 rounded-xl text-sm font-semibold bg-surface-container text-on-surface hover:bg-surface-container-high inline-flex items-center gap-1.5">
-            <Settings2 className="w-4 h-4" /> ตั้งค่าทีม
-          </Link>
-        )}
         {decider && (
           <Btn kind={triageCount ? 'primary' : 'default'} onClick={() => setTriageOpen(true)}>
             <Inbox className="w-4 h-4" /> รอคัดแยก{triageCount ? ` (${triageCount})` : ''}

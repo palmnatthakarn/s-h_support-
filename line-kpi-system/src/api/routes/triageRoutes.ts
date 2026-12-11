@@ -15,7 +15,8 @@ import { isDepartment } from '../../types/tasks';
 const router = Router();
 
 const actor = (req: Request) => req.taskActor!;
-const canManageTeam = (req: Request) => !!req.adminUser && (req.adminUser.isSuperAdmin || req.adminUser.permissions.includes('users'));
+/** ตั้งค่าทีม (บทบาท/ฝ่าย/SLA/ชีต/AI คัดแยก): superadmin or the `team-settings` permission */
+const canManageTeam = (req: Request) => !!req.adminUser && (req.adminUser.isSuperAdmin || req.adminUser.permissions.includes('team-settings'));
 const isDecider = (a: Actor) => isAdmin(a) || a.role === 'head';
 
 /** Which pending suggestions this person sees */
@@ -119,7 +120,7 @@ router.post('/:id/reject', async (req: Request, res: Response) => {
 // ---- settings (team managers) ----
 
 router.get('/settings', async (req: Request, res: Response) => {
-  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่าได้เฉพาะผู้ดูแลผู้ใช้');
+  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่าได้เฉพาะผู้มีสิทธิ์ตั้งค่าทีม');
   const [s, groups] = await Promise.all([
     getTriageSettings(),
     CustomerGroup.find({ isActive: true }).select('name').sort({ name: 1 }).lean(),
@@ -132,7 +133,7 @@ router.get('/settings', async (req: Request, res: Response) => {
 });
 
 router.put('/settings', async (req: Request, res: Response) => {
-  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่าได้เฉพาะผู้ดูแลผู้ใช้');
+  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่าได้เฉพาะผู้มีสิทธิ์ตั้งค่าทีม');
   const b = req.body ?? {};
   const set: Record<string, unknown> = {};
   if (b.enabled !== undefined) set.enabled = b.enabled === true;
@@ -162,7 +163,7 @@ router.put('/settings', async (req: Request, res: Response) => {
 
 // GET /triage/stats?days=30 — how often people agree with the AI
 router.get('/stats', async (req: Request, res: Response) => {
-  if (!canManageTeam(req)) throw new HttpError(403, 'ดูได้เฉพาะผู้ดูแลผู้ใช้');
+  if (!canManageTeam(req)) throw new HttpError(403, 'ดูได้เฉพาะผู้มีสิทธิ์ตั้งค่าทีม');
   const days = Math.min(365, Math.max(1, Number(req.query.days) || 30));
   const since = new Date(Date.now() - days * 86_400_000);
   const [byStatus, decided, tokens] = await Promise.all([
@@ -194,13 +195,13 @@ router.get('/stats', async (req: Request, res: Response) => {
 
 // POST /triage/run — run one round now (works while disabled, for testing)
 router.post('/run', async (req: Request, res: Response) => {
-  if (!canManageTeam(req)) throw new HttpError(403, 'ใช้ได้เฉพาะผู้ดูแลผู้ใช้');
+  if (!canManageTeam(req)) throw new HttpError(403, 'ใช้ได้เฉพาะผู้มีสิทธิ์ตั้งค่าทีม');
   res.json(await runTriage({ force: true }));
 });
 
 // POST /triage/test-notify { department } — push a test line to that department's staff group
 router.post('/test-notify', async (req: Request, res: Response) => {
-  if (!canManageTeam(req)) throw new HttpError(403, 'ใช้ได้เฉพาะผู้ดูแลผู้ใช้');
+  if (!canManageTeam(req)) throw new HttpError(403, 'ใช้ได้เฉพาะผู้มีสิทธิ์ตั้งค่าทีม');
   const code = req.body?.department;
   if (!isDepartment(code)) throw new HttpError(400, 'เลือกฝ่าย');
   const d = await Department.findOne({ code }).lean();
