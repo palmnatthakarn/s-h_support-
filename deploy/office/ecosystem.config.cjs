@@ -5,6 +5,7 @@
  *   backend  127.0.0.1:3001  รับ webhook LINE (/webhook/<channelId>) + API
  *   admin    127.0.0.1:3000  หน้าแอดมิน (คุย backend ผ่าน proxy ฝั่ง server)
  *   worker   127.0.0.1:3005  Layer 1 ตรวจห้องที่ลูกค้ารอนาน ทุก 30 นาที
+ *   backup   สำรองฐานข้อมูลลง D:\sah-crm-backups ทุกคืน 02:00 (backup.cjs) — รันแล้วจบ ไม่ค้าง
  */
 const path = require('path');
 const root = path.resolve(__dirname, '..', '..');
@@ -38,6 +39,18 @@ module.exports = {
       interpreter: 'none',
       env: { NODE_ENV: 'production' },
       max_memory_restart: '300M',
+      time: true
+    },
+    {
+      name: 'backup',
+      cwd: __dirname,
+      script: process.execPath,
+      args: ['backup.cjs'],
+      interpreter: 'none',
+      // runs once at start and then every night at 02:00 (pm2 cron); exits when done, so status shows "stopped"
+      cron_restart: '0 2 * * *',
+      autorestart: false,
+      env: { TZ: 'Asia/Bangkok' },
       time: true
     }
   ]

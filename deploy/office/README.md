@@ -86,3 +86,26 @@ Register-ScheduledTask -TaskName 'SMLLineCRM Atlas IP update' -Action $a -Trigge
 - Atlas M0 ไม่มี backup อัตโนมัติ, จุได้ 512 MB
 - worker เปิดพอร์ต 3005 บน `0.0.0.0` (โค้ดไม่ให้ตั้ง host) — มี API key ป้องกัน และ Windows Firewall ควรบล็อกขาเข้า
 - Layer 2 AI agent (`smllinecrm-agent`) อยู่นอก repo นี้ — ไม่มีก็ได้ คิว Layer 2 แค่ค้างไว้
+
+## สำรองข้อมูลทุกคืน (task 045)
+
+pm2 รัน `backup.cjs` (แอปชื่อ `backup`) ตอนสั่ง start และทุกคืน **02:00** — เสร็จแล้วสถานะเป็น `stopped` เป็นเรื่องปกติ
+
+- ที่เก็บ: `D:\sah-crm-backups\<YYYY-MM-DD_HHmmss>\` (ทุก collection เป็น `.jsonl.gz` + index + `manifest.json`) — เก็บ 30 ชุดล่าสุด
+- ผลครั้งล่าสุด: `D:\sah-crm-backups\last-backup.json` (`"ok": true/false`) หรือ `npx pm2 logs backup --lines 20 --nostream`
+- สำรองเดี๋ยวนี้: `npx pm2 restart backup` หรือ `node backup.cjs`
+- เปลี่ยนที่เก็บ/จำนวน: ตั้ง `BACKUP_DIR` / `KEEP_DAYS` ใน `env` ของแอป `backup` ใน `ecosystem.config.cjs` แล้ว `npx pm2 start ecosystem.config.cjs --only backup && npx pm2 save`
+
+### กู้ข้อมูล
+
+```powershell
+# 1) ลองกู้ลงฐานทดสอบก่อน (ไม่แตะฐานจริง) — เทียบจำนวนกับ manifest ให้เอง
+node restore.cjs D:\sah-crm-backups\<โฟลเดอร์> --to sah_restore_test
+
+# 2) เกิดเหตุจริง: หยุดระบบ → กู้ทับฐานจริง → เปิดระบบ
+npx pm2 stop backend worker
+node restore.cjs D:\sah-crm-backups\<โฟลเดอร์> --to smllinecrm --replace
+npx pm2 start backend worker
+```
+
+ข้อจำกัด: ชุดสำรองอยู่บนดิสก์เครื่องนี้เครื่องเดียว — ถ้าดิสก์เสียหรือเครื่องหาย ชุดสำรองหายด้วย ควรคัดลอกออกไปที่อื่น (Google Drive / USB) เป็นระยะ
