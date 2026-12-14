@@ -338,9 +338,9 @@ export const tasksApi = {
   meta: () => apiFetch<import('@/lib/tasks').TaskMeta>(`${P}/tasks/meta`),
   /** per-person KPI for a range of days (รายงาน → KPI งานรายคน, `kpi` permission) */
   kpi: (from: string, to: string) => apiFetch<import('@/lib/tasks').TaskKpiReport>(`${P}/reports/kpi${tq({ from, to })}`),
-  list: (f: { department?: string; scope?: 'open' | 'all'; mine?: boolean; q?: string }) =>
+  list: (f: { department?: string; scope?: 'open' | 'all' | 'done'; ended?: string; mine?: boolean; q?: string }) =>
     apiFetch<import('@/lib/tasks').TaskItem[]>(
-      `${P}/tasks${tq({ department: f.department, scope: f.scope, mine: f.mine ? '1' : undefined, q: f.q })}`
+      `${P}/tasks${tq({ department: f.department, scope: f.scope, ended: f.ended, mine: f.mine ? '1' : undefined, q: f.q })}`
     ),
   get: (id: string) => apiFetch<import('@/lib/tasks').TaskDetail>(`${P}/tasks/${id}`),
   create: (body: {

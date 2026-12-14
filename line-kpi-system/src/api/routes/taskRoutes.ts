@@ -59,8 +59,8 @@ router.get('/meta', async (req: Request, res: Response) => {
 
 // GET /api/v1/tasks?department=&scope=open|all&mine=1&q=
 router.get('/', async (req: Request, res: Response) => {
-  const { department, scope, mine, q } = req.query as Record<string, string | undefined>;
-  res.json(await listTasks(actor(req), { department, scope, mine: mine === '1', q }));
+  const { department, scope, ended, mine, q } = req.query as Record<string, string | undefined>;
+  res.json(await listTasks(actor(req), { department, scope, ended, mine: mine === '1', q }));
 });
 
 // ---- Team settings (must come before /:id) ----

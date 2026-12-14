@@ -74,6 +74,8 @@ export interface TaskItem {
   closedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** only in the "งานที่จบแล้ว" list: the latest close/cancel (who, when, reason or result) */
+  ended?: { kind: 'close' | 'cancel'; at: string; by: string; text: string } | null;
 }
 
 export interface TaskMessage {
