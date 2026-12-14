@@ -277,7 +277,7 @@ async function runCli(): Promise<void> {
       const { items: _items, ...counts } = await runPass();
       return counts;
     });
-    const trigger = await startTriggerServer({ port: triggerPort, apiKey, tracker });
+    const trigger = await startTriggerServer({ port: triggerPort, host: process.env.TRIGGER_HOST || undefined, apiKey, tracker });
     console.log(`[Layer1] Trigger listening on :${triggerPort} (POST /run, GET /status)`);
 
     const stop = () => {

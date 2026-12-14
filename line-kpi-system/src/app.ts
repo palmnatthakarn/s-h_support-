@@ -96,8 +96,10 @@ async function bootstrap(): Promise<void> {
   startTriageLoop();
   startSheetAlertLoop();
 
-  app.listen(config.port, () => {
-    console.log(`[App] LINE KPI System running on port ${config.port}`);
+  // HOST=127.0.0.1 on a shared server: only the tunnel on this machine can reach it (default: all interfaces)
+  const host = process.env.HOST || '0.0.0.0';
+  app.listen(config.port, host, () => {
+    console.log(`[App] LINE KPI System running on ${host}:${config.port}`);
     console.log(`[App] Webhook base: POST /webhook/:channelId`);
     console.log(`[App] API base:     /api/v1  (X-API-Key required)`);
   });

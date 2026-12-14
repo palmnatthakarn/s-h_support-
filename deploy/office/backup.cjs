@@ -20,7 +20,8 @@ const { pipeline } = require('stream/promises');
 const { Readable } = require('stream');
 
 const root = path.resolve(__dirname, '..', '..');
-const sys = path.join(root, 'line-kpi-system');
+// repo: <root>/line-kpi-system · server package: CRM_BACKEND_DIR (MONGODB_URI comes from pm2's env)
+const sys = process.env.CRM_BACKEND_DIR || path.join(root, 'line-kpi-system');
 require(path.join(sys, 'node_modules', 'dotenv')).config({ path: path.join(sys, '.env'), quiet: true });
 const { MongoClient } = require(path.join(sys, 'node_modules', 'mongodb'));
 const { EJSON } = require(path.join(sys, 'node_modules', 'bson'));
