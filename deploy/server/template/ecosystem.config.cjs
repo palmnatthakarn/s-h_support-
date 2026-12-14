@@ -27,7 +27,7 @@ module.exports = {
       name: 'backend',
       cwd: path.join(app, 'backend'),
       script: node, args: ['dist/app.js'], interpreter: 'none',
-      env: { ...backend, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: P.backend, LAYER1_WORKER_URL: `http://127.0.0.1:${P.worker}` },
+      env: { ...backend, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: P.backend, BACKUP_DIR: path.join(crm, 'backups'), LAYER1_WORKER_URL: `http://127.0.0.1:${P.worker}` },
       max_memory_restart: '700M', time: true
     },
     {
