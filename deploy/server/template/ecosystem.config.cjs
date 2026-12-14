@@ -47,8 +47,8 @@ module.exports = {
     {
       name: 'backup',
       cwd: path.join(app, 'ops'),
-      script: node, args: ['backup.cjs'], interpreter: 'none',
-      cron_restart: '0 2 * * *', autorestart: false,
+      script: node, args: ['backup.cjs', '--daily', '02:00'], interpreter: 'none',
+      autorestart: true, max_memory_restart: '300M',
       env: { MONGODB_URI: backend.MONGODB_URI, CRM_BACKEND_DIR: path.join(app, 'backend'), BACKUP_DIR: path.join(crm, 'backups'), KEEP_DAYS: '30', TZ: 'Asia/Bangkok' },
       time: true
     }

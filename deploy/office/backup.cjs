@@ -1,7 +1,10 @@
 /**
  * สำรองฐานข้อมูล (MongoDB Atlas) ลงดิสก์เครื่องออฟฟิศ — pm2 รันทุกคืน 02:00 (ดู ecosystem.config.cjs, README.md)
  *
- *   node backup.cjs               สำรองตอนนี้
+ *   node backup.cjs               สำรองตอนนี้ แล้วจบ
+ *   node backup.cjs --daily 02:00 ทำงานค้างไว้ (pm2): สำรองทุกวันเวลานั้น (เวลาไทย) · ตอนเริ่ม ถ้าชุดที่สำเร็จล่าสุดเก่ากว่า 20 ชม.
+ *                                 (เช่นเครื่องปิดตอนตี 2) สำรองทันทีหนึ่งครั้ง · ตรวจทุกนาที จึงไม่พลาดหลังเครื่องตื่นจาก sleep
+ *                                 (ไม่ใช้ cron_restart ของ pm2 — กับแอปที่จบแล้ว pm2 ไม่สั่งให้รันใหม่)
  *
  * ทุกครั้งได้โฟลเดอร์ <BACKUP_DIR>/<YYYY-MM-DD_HHmmss>/ มี
  *   <collection>.jsonl.gz   เอกสารละบรรทัด (Extended JSON แบบ canonical: ObjectId/Date/Binary กลับมาเป็นชนิดเดิม)
@@ -89,11 +92,72 @@ async function main() {
   console.log(`[backup] OK ${final} · ${status.collections} collections · ${docs} documents · ${(bytes / 1024).toFixed(0)} KB · removed ${removed.length} old`);
 }
 
-main().catch((err) => {
-  console.error('[backup] FAILED:', err && err.message ? err.message : err);
+async function runOnce() {
   try {
-    fs.mkdirSync(BACKUP_DIR, { recursive: true });
-    fs.writeFileSync(path.join(BACKUP_DIR, 'last-backup.json'), JSON.stringify({ ok: false, at: new Date().toISOString(), error: String(err && err.message ? err.message : err) }, null, 1));
-  } catch { /* ignore */ }
-  process.exitCode = 1;
-});
+    await main();
+    return true;
+  } catch (err) {
+    console.error('[backup] FAILED:', err && err.message ? err.message : err);
+    try {
+      fs.mkdirSync(BACKUP_DIR, { recursive: true });
+      // keep the time of the last good backup so a failed run does not hide how old it is
+      let lastOkAt = null;
+      try { const prev = JSON.parse(fs.readFileSync(path.join(BACKUP_DIR, 'last-backup.json'), 'utf8')); lastOkAt = prev.ok ? prev.at : prev.lastOkAt || null; } catch { /* none */ }
+      fs.writeFileSync(path.join(BACKUP_DIR, 'last-backup.json'), JSON.stringify({ ok: false, at: new Date().toISOString(), error: String(err && err.message ? err.message : err), lastOkAt }, null, 1));
+    } catch { /* ignore */ }
+    return false;
+  }
+}
+
+const BKK_MS = 7 * 3600 * 1000; // Thailand has no daylight saving
+
+/** next time-of-day HH:MM (Bangkok) strictly after `from` */
+function nextRunAfter(from, hh, mm) {
+  const local = new Date(from.getTime() + BKK_MS);
+  let t = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), hh, mm) - BKK_MS;
+  if (t <= from.getTime()) t += 24 * 3600 * 1000;
+  return new Date(t);
+}
+
+/** time of the last successful backup, from last-backup.json (null if none) */
+function lastOkAt() {
+  try {
+    const s = JSON.parse(fs.readFileSync(path.join(BACKUP_DIR, 'last-backup.json'), 'utf8'));
+    const at = s.ok ? s.at : s.lastOkAt;
+    return at ? new Date(at) : null;
+  } catch { return null; }
+}
+
+async function daily(spec) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(spec || '');
+  if (!m || +m[1] > 23 || +m[2] > 59) throw new Error(`--daily needs HH:MM, got "${spec}"`);
+  const hh = +m[1], mm = +m[2];
+  const last = lastOkAt();
+  if (!last || Date.now() - last.getTime() > 20 * 3600 * 1000) {
+    console.log(`[backup] last good backup ${last ? last.toISOString() : 'none'} — catching up now`);
+    await runOnce();
+  }
+  let next = nextRunAfter(new Date(), hh, mm);
+  console.log(`[backup] daily at ${spec} (Bangkok) · next ${next.toISOString()}`);
+  let busy = false;
+  setInterval(async () => {
+    if (busy || Date.now() < next.getTime()) return;
+    busy = true;
+    try { await runOnce(); } finally {
+      next = nextRunAfter(new Date(), hh, mm);
+      console.log(`[backup] next ${next.toISOString()}`);
+      busy = false;
+    }
+  }, 60 * 1000);
+}
+
+const di = process.argv.indexOf('--daily');
+if (require.main !== module) {
+  // required for tests: do nothing
+} else if (di >= 0) {
+  daily(process.argv[di + 1]).catch((err) => { console.error('[backup]', err.message); process.exitCode = 1; });
+} else {
+  runOnce().then((ok) => { if (!ok) process.exitCode = 1; });
+}
+
+module.exports = { nextRunAfter };
