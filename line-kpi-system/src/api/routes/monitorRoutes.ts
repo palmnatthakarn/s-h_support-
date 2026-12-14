@@ -5,6 +5,7 @@ import { Employee } from '../../models/Employee';
 import { TriageQueueItem, TRIAGE_MAX_ATTEMPTS } from '../../models/TriageQueueItem';
 import { AutoResolveLog } from '../../models/AutoResolveLog';
 import { groupScope, withGroup, canSee } from '../../services/GroupScope';
+import { recentHolidayRanges, effectiveAtExpr } from '../../services/Holidays';
 
 type TriageStatus = 'queued' | 'needs_reply' | 'resolved_pending_review' | null;
 /** Who proposed the close, set only with resolved_pending_review. */
@@ -111,6 +112,8 @@ router.get('/', async (req: Request, res: Response) => {
   const scope = await groupScope(req);
   const now = new Date();
   const slowThreshold = new Date(now.getTime() - SLOW_RESPONSE_MS);
+  // task 046: a message sent on a day off starts counting at 00:00 of the next working day
+  const holidays = await recentHolidayRanges(now);
 
   // Today's date range in Bangkok timezone (UTC+7)
   const todayStart = new Date(`${now.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })}T00:00:00+07:00`);
@@ -169,6 +172,7 @@ router.get('/', async (req: Request, res: Response) => {
               _id: '$$c._id',
               lastMessageAt: '$$c.lastMessageAt',
               lastCustomerMessageAt: '$$c.lastCustomerMessageAt',
+              _countFrom: effectiveAtExpr('$$c.lastCustomerMessageAt', holidays),
               responseStatusOverride: '$$c.responseStatusOverride',
               participantEmployeeIds: '$$c.participantEmployeeIds',
               _customerLast: {
@@ -185,7 +189,7 @@ router.get('/', async (req: Request, res: Response) => {
                       { $ifNull: ['$$c.lastEmployeeMessageAt', EPOCH] },
                     ],
                   },
-                  then: { $subtract: [now, '$$c.lastCustomerMessageAt'] },
+                  then: { $max: [0, { $subtract: [now, effectiveAtExpr('$$c.lastCustomerMessageAt', holidays)] }] },
                   else: 0,
                 },
               },
@@ -213,11 +217,16 @@ router.get('/', async (req: Request, res: Response) => {
                           case: { $eq: ['$$cs.responseStatusOverride', 'normal'] },
                           then: 'normal',
                         },
+                        // sent on a day off and the next working day has not started → normal
+                        {
+                          case: { $and: ['$$cs._customerLast', { $gt: ['$$cs._countFrom', now] }] },
+                          then: 'normal',
+                        },
                         {
                           case: {
                             $and: [
                               '$$cs._customerLast',
-                              { $lte: ['$$cs.lastCustomerMessageAt', slowThreshold] },
+                              { $lte: ['$$cs._countFrom', slowThreshold] },
                             ],
                           },
                           then: 'slow',

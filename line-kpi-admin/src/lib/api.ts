@@ -389,3 +389,16 @@ export const tasksApi = {
   newSheetToken: (id: string) => apiFetch<{ token: string }>(`${P}/tasks/sheets/${id}/token`, { method: 'POST', body: '{}' }),
   deleteSheet: (id: string) => apiFetch<{ ok: boolean }>(`${P}/tasks/sheets/${id}`, { method: 'DELETE' }),
 };
+
+// ── Days off (task 046) ──
+export interface HolidayInfo {
+  weekdays: number[];
+  dates: { date: string; name: string }[];
+  todayIsHoliday: boolean;
+  todayName: string;
+}
+export const holidaysApi = {
+  get: () => apiFetch<HolidayInfo>(`${P}/holidays`),
+  save: (body: { weekdays: number[]; dates: { date: string; name: string }[] }) =>
+    apiFetch<HolidayInfo>(`${P}/holidays`, { method: 'PUT', body: JSON.stringify(body) }),
+};
