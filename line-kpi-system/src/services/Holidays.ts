@@ -64,6 +64,13 @@ export function effectiveAtExpr(field: string, ranges: { start: Date; end: Date 
   };
 }
 
+/** Same as effectiveAtExpr, in JS: a time inside a holiday stretch counts from the stretch's end */
+export function effectiveAt(at: Date, ranges: { start: Date; end: Date }[]): Date {
+  const t = at.getTime();
+  const r = ranges.find((x) => t >= x.start.getTime() && t < x.end.getTime());
+  return r ? r.end : at;
+}
+
 /** Ranges for the last 60 days, enough for any chat the screens still show */
 export async function recentHolidayRanges(now = new Date()) {
   return holidayRanges(await getHolidays(), new Date(now.getTime() - 60 * DAY_MS), now);

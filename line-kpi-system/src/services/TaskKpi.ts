@@ -4,12 +4,14 @@ import { TaskEvent } from '../models/TaskEvent';
 import { Department } from '../models/Department';
 import { AdminUser } from '../models/AdminUser';
 import { ACTIVE_STATUSES, type Department as DeptCode } from '../types/tasks';
+import { effectiveAt, getHolidays, holidayRanges } from './Holidays';
 
 /**
  * Task 044 — per-person KPI of the task board for a range of Bangkok days.
  * received: tasks the person claimed or was assigned in the range
  * closed: tasks closed in the range that the person owned (credit goes to the owner, not whoever pressed close)
  * on-time: accept = assignedAt − firstCustomerAt ≤ dept acceptMin; resolve = closedAt − firstCustomerAt ≤ dept resolveMin
+ *   (firstCustomerAt on a day off counts from 00:00 of the next working day, never below 0)
  */
 export interface PersonKpi {
   userId: string;
@@ -64,7 +66,11 @@ export async function taskKpi(from: string, to: string, departments: DeptCode[] 
     }
     return p;
   };
-  const minutes = (a: Date | null | undefined, b: Date | null | undefined) => (a && b ? (a.getTime() - b.getTime()) / 60_000 : null);
+  // SLA clock: a chat that came in on a day off starts counting at 00:00 of the next working day (task 046),
+  // so handling it on the day off counts as on time (never below 0)
+  const ranges = holidayRanges(await getHolidays(), new Date(start.getTime() - 60 * 86_400_000), end);
+  const minutes = (a: Date | null | undefined, b: Date | null | undefined) =>
+    (a && b ? Math.max(0, (a.getTime() - effectiveAt(b, ranges).getTime()) / 60_000) : null);
 
   const seen = new Set<string>(); // a person counts a task once, even if re-assigned to them
   for (const e of takes) {
