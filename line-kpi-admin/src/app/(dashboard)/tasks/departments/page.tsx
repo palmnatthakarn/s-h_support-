@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowLeft, Building2, Plus } from 'lucide-react';
 import { tasksApi } from '@/lib/api';
 import { COLOR_LABEL, DEPARTMENT_CODE_RE, DEPARTMENT_COLORS, type DepartmentInfo } from '@/lib/tasks';
-import { Btn, COLOR_CLASS, field } from '@/components/tasks/ui';
+import { Btn, COLOR_CLASS, COLOR_DOT, field } from '@/components/tasks/ui';
 import { cn } from '@/lib/utils';
 
 /**
@@ -46,7 +46,13 @@ export default function DepartmentsPage() {
         <Btn kind="primary" onClick={() => setAdding(true)} disabled={adding}><Plus className="w-4 h-4" /> เพิ่มฝ่าย</Btn>
       </div>
 
-      {error && <p className="rounded-xl bg-red-500/10 text-red-600 px-4 py-3 text-sm">{error}</p>}
+      {/* fixed: the row that failed may be far down the list */}
+      {error && (
+        <button type="button" role="alert" onClick={() => setError('')} title="กดเพื่อปิด"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] rounded-xl bg-red-600 text-white px-4 py-2.5 text-sm shadow-lg max-w-[90vw]">
+          {error}
+        </button>
+      )}
 
       {adding && list && (
         <AddDepartment list={list} onCancel={() => setAdding(false)} onError={setError}
@@ -74,7 +80,7 @@ function ColorPick({ value, onChange }: { value: string; onChange: (c: string) =
     <div className="flex items-center gap-1" role="radiogroup" aria-label="สี">
       {DEPARTMENT_COLORS.map((c) => (
         <button key={c} type="button" role="radio" aria-checked={value === c} title={COLOR_LABEL[c]} onClick={() => onChange(c)}
-          className={cn('w-6 h-6 rounded-full border-2 transition-transform', COLOR_CLASS[c],
+          className={cn('w-6 h-6 rounded-full border-2 transition-transform', COLOR_DOT[c],
             value === c ? 'border-on-surface scale-110' : 'border-transparent')} />
       ))}
     </div>

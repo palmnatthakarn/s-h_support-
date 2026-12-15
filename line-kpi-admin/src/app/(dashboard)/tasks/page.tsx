@@ -301,7 +301,7 @@ function DoneList({ tasks, onOpen }: { tasks: TaskItem[]; onOpen: (id: string) =
                 </p>
                 {e?.text && (
                   <p className={cn('mt-1 text-sm rounded-lg px-2.5 py-1.5 break-words whitespace-pre-wrap',
-                    cancelled ? 'bg-amber-500/10 text-amber-900' : 'bg-surface-container text-on-surface')}>
+                    cancelled ? 'bg-amber-500/10 text-amber-900 dark:text-amber-200' : 'bg-surface-container text-on-surface')}>
                     <span className="font-semibold">{cancelled ? 'เหตุผล: ' : 'ผล: '}</span>{e.text}
                   </p>
                 )}

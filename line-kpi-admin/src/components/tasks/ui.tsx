@@ -19,6 +19,11 @@ export const COLOR_CLASS: Record<string, string> = {
   indigo: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
   orange: 'bg-orange-500/15 text-orange-700 dark:text-orange-300',
 };
+/** Solid dots for the color picker: the pale pill backgrounds are too alike to choose between */
+export const COLOR_DOT: Record<string, string> = {
+  sky: 'bg-sky-500', violet: 'bg-violet-500', emerald: 'bg-emerald-500', amber: 'bg-amber-400',
+  rose: 'bg-rose-500', teal: 'bg-teal-700', indigo: 'bg-indigo-700', orange: 'bg-orange-500',
+};
 const GREY = 'bg-surface-container-high text-on-surface-variant';
 /** department code → color name; filled from meta.departments (registerDepartmentColors), seeds known up front */
 let deptColor: Record<string, string> = { IT: 'sky', ACC: 'violet', CS: 'emerald' };
