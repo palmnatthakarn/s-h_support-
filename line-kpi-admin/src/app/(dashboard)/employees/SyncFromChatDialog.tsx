@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { employeesApi } from '@/lib/api';
+import { employeesApi, tasksApi } from '@/lib/api';
 import type { EmployeeCandidate } from '@/types/api';
 import { formatDateTime } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
-const DEPTS = ['', 'IT', 'ACC', 'CS'];
+/** used when the task-board list cannot be read (no `tasks` permission) */
+const FALLBACK_DEPTS = ['IT', 'ACC', 'CS'];
 
 /**
  * "ซิงค์จากแชท": lists everyone who wrote in a LINE group and is not an employee yet.
@@ -20,11 +21,14 @@ export function SyncFromChatDialog({ open, onClose, onSaved }: { open: boolean; 
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState('');
+  const [depts, setDepts] = useState<string[]>(FALLBACK_DEPTS);
 
   useEffect(() => {
     if (!open) return;
     setRows(null); setPicked({}); setError(''); setDone('');
     employeesApi.candidates().then(setRows).catch((e) => setError(e instanceof Error ? e.message : 'โหลดไม่สำเร็จ'));
+    // departments are data since task 050
+    tasksApi.meta().then((m) => setDepts(m.departments.filter((d) => d.isActive !== false).map((d) => d.code))).catch(() => {});
   }, [open]);
 
   const toggle = (id: string) =>
@@ -106,7 +110,7 @@ export function SyncFromChatDialog({ open, onClose, onSaved }: { open: boolean; 
                           onChange={(e) => setPicked((p) => ({ ...p, [r.lineUserId]: e.target.value }))}
                           className="rounded-lg bg-surface-container-lowest border border-surface-container-high/30 px-2 py-1 text-sm disabled:opacity-40"
                         >
-                          {DEPTS.map((d) => <option key={d} value={d}>{d || '—'}</option>)}
+                          {['', ...depts].map((d) => <option key={d} value={d}>{d || '—'}</option>)}
                         </select>
                       </td>
                     </tr>

@@ -50,6 +50,9 @@ export interface IssueCategoryMaster {
   description?: string;
   keywords?: string[];
   isActive: boolean;
+  /** task board: department code and category code (e.g. IT / IT-01); empty = not a task-board category */
+  department?: string | null;
+  code?: string;
   createdAt: string;
   updatedAt: string;
 }

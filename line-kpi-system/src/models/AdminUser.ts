@@ -1,7 +1,7 @@
 import { Schema, model, Document, Types } from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { PermissionKey, ALL_PERMISSION_KEYS, IPermissionGroup } from './PermissionGroup';
-import { DEPARTMENTS, TASK_ROLES, type Department, type TaskRole } from '../types/tasks';
+import { TASK_ROLES, type Department, type TaskRole } from '../types/tasks';
 
 export interface IAdminUser extends Document {
   username: string;
@@ -37,7 +37,7 @@ const AdminUserSchema = new Schema<IAdminUser>(
     isSuperAdmin: { type: Boolean, default: false, index: true },
     isActive: { type: Boolean, default: true, index: true },
     taskRole: { type: String, enum: TASK_ROLES, default: 'viewer' },
-    departments: { type: [String], enum: DEPARTMENTS, default: [] },
+    departments: { type: [String], default: [] },
     employeeId: { type: Schema.Types.ObjectId, ref: 'Employee', default: null },
   },
   { timestamps: true }

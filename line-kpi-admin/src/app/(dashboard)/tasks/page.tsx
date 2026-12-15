@@ -10,7 +10,7 @@ import { AskProvider } from '@/components/tasks/Ask';
 import { NewTaskDialog } from '@/components/tasks/NewTaskDialog';
 import { TaskDrawer } from '@/components/tasks/TaskDrawer';
 import { TriageDialog } from '@/components/tasks/TriageDialog';
-import { Btn, DeptPill, PrioPill, SLA_BORDER, SLA_TEXT, StatusPill, field } from '@/components/tasks/ui';
+import { Btn, DeptPill, PrioPill, SLA_BORDER, SLA_TEXT, StatusPill, field, registerDepartmentColors } from '@/components/tasks/ui';
 import { cn } from '@/lib/utils';
 
 type ColumnKey = (typeof COLUMNS)[number]['key'];
@@ -52,7 +52,7 @@ function TaskBoard() {
   const refresh = () => setTick((x) => x + 1);
 
   useEffect(() => {
-    tasksApi.meta().then(setMeta).catch((e: Error) => setMetaError(e.message));
+    tasksApi.meta().then((m) => { registerDepartmentColors(m.departments); setMeta(m); }).catch((e: Error) => setMetaError(e.message));
   }, []);
 
   useEffect(() => {

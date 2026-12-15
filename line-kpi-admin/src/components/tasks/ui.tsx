@@ -8,11 +8,23 @@ import { PRIORITY_LABEL, STATUS_LABEL } from '@/lib/tasks';
 /** Shared look for the task board pages */
 export const field = 'rounded-xl border border-surface-container-high bg-surface-container-lowest px-3 py-2 text-sm text-on-surface';
 
-const DEPT_COLOR: Record<Department, string> = {
-  IT: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
-  ACC: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
-  CS: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+/** Pill classes per DEPARTMENT_COLORS name — written out in full so Tailwind keeps them */
+export const COLOR_CLASS: Record<string, string> = {
+  sky: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
+  violet: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
+  emerald: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  amber: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  rose: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+  teal: 'bg-teal-500/15 text-teal-700 dark:text-teal-300',
+  indigo: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
+  orange: 'bg-orange-500/15 text-orange-700 dark:text-orange-300',
 };
+const GREY = 'bg-surface-container-high text-on-surface-variant';
+/** department code → color name; filled from meta.departments (registerDepartmentColors), seeds known up front */
+let deptColor: Record<string, string> = { IT: 'sky', ACC: 'violet', CS: 'emerald' };
+export function registerDepartmentColors(list: { code: string; color: string }[]): void {
+  deptColor = Object.fromEntries(list.map((d) => [d.code, d.color]));
+}
 const PRIO_COLOR: Record<Priority, string> = {
   LOW: 'bg-surface-container-high text-on-surface-variant',
   NORMAL: 'bg-surface-container-high text-on-surface-variant',
@@ -43,7 +55,7 @@ export const SLA_BORDER: Record<SlaLevel, string> = {
 export function Pill({ className, children }: { className?: string; children: ReactNode }) {
   return <span className={cn('text-[10px] font-bold rounded-full px-2 py-0.5 whitespace-nowrap', className)}>{children}</span>;
 }
-export const DeptPill = ({ d }: { d: Department }) => <Pill className={DEPT_COLOR[d]}>{d}</Pill>;
+export const DeptPill = ({ d }: { d: Department }) => <Pill className={COLOR_CLASS[deptColor[d] ?? ''] ?? GREY}>{d}</Pill>;
 export const PrioPill = ({ p }: { p: Priority }) => <Pill className={PRIO_COLOR[p]}>{PRIORITY_LABEL[p]}</Pill>;
 export const StatusPill = ({ s }: { s: TaskStatus }) => (
   <Pill className={STATUS_COLOR[s] ?? 'bg-secondary text-secondary-foreground'}>{STATUS_LABEL[s]}</Pill>

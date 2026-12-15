@@ -133,12 +133,12 @@ export const employeesApi = {
 export const issueCategoriesApi = {
   list: () =>
     apiFetch<import('@/types/api').IssueCategoryMaster[]>(`${P}/issue-categories`),
-  create: (body: { name: string; description?: string; keywords?: string[] }) =>
+  create: (body: { name: string; description?: string; keywords?: string[]; department?: string; code?: string }) =>
     apiFetch<import('@/types/api').IssueCategoryMaster>(`${P}/issue-categories`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  update: (id: string, body: Partial<{ name: string; description: string; keywords: string[]; isActive: boolean }>) =>
+  update: (id: string, body: Partial<{ name: string; description: string; keywords: string[]; isActive: boolean; department: string; code: string }>) =>
     apiFetch<import('@/types/api').IssueCategoryMaster>(`${P}/issue-categories/${id}`, {
       method: 'PUT',
       body: JSON.stringify(body),
@@ -361,8 +361,14 @@ export const tasksApi = {
   team: () => apiFetch<import('@/lib/tasks').TeamData>(`${P}/tasks/team`),
   saveTeamUser: (userId: string, body: { role?: string; departments?: string[]; employeeId?: string }) =>
     apiFetch<{ ok: boolean }>(`${P}/tasks/team/${userId}`, { method: 'PUT', body: JSON.stringify(body) }),
-  saveDepartment: (code: string, body: { name?: string; acceptMin?: number; responseMin?: number; resolveMin?: number; notifyGroupId?: string }) =>
+  saveDepartment: (code: string, body: {
+    name?: string; acceptMin?: number; responseMin?: number; resolveMin?: number; notifyGroupId?: string;
+    color?: string; aiHint?: string; order?: number; isActive?: boolean;
+  }) =>
     apiFetch<{ ok: boolean }>(`${P}/tasks/departments/${code}`, { method: 'PUT', body: JSON.stringify(body) }),
+  /** add a department (task 050) */
+  createDepartment: (body: { code: string; name: string; acceptMin: number; responseMin: number; resolveMin: number; color: string; aiHint: string }) =>
+    apiFetch<{ ok: boolean; code: string }>(`${P}/tasks/departments`, { method: 'POST', body: JSON.stringify(body) }),
   // AI คัดแยก (task 040)
   triageCount: () => apiFetch<{ count: number }>(`${P}/tasks/triage/count`),
   triageList: () => apiFetch<import('@/lib/tasks').TriageItem[]>(`${P}/tasks/triage`),

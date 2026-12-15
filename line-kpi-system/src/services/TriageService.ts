@@ -20,7 +20,7 @@ import { Task } from '../models/Task';
 import {
   TriageSuggestion, getTriageSettings, type ITriageSettings, type ITriageSuggestion,
 } from '../models/TriageSuggestion';
-import { OPEN_STATUSES, PRIORITIES, isDepartment, type Department as DeptCode, type Priority } from '../types/tasks';
+import { OPEN_STATUSES, PRIORITIES, isActiveDepartment, type Department as DeptCode, type Priority } from '../types/tasks';
 import { aiRouter } from './ai/AiRouter';
 import { pushDepartmentAlerts } from './DepartmentAlerts';
 import { appendMessages, createTask, type Actor } from './TaskService';
@@ -81,10 +81,12 @@ function line(m: IMessage): string {
 
 /** newIds in order: the new customer messages, numbered 1..n in the prompt */
 export function buildPrompt(p: {
-  groupName: string; departments: { code: string; name: string }[]; categories: Category[];
+  groupName: string; departments: { code: string; name: string; isActive?: boolean; aiHint?: string }[]; categories: Category[];
   openTasks: OpenTask[]; history: IMessage[]; newIds: string[];
 }): string {
-  const cats = p.categories.map((c) => `${c.code} (${c.department}) ${c.name}${c.description ? ` — ${c.description}` : ''}`).join('\n');
+  // only departments that take new work; aiHint tells the AI what a department handles (task 050)
+  const depts = p.departments.filter((d) => d.isActive !== false);
+  const cats = p.categories.filter((c) => depts.some((d) => d.code === c.department)).map((c) => `${c.code} (${c.department}) ${c.name}${c.description ? ` — ${c.description}` : ''}`).join('\n');
   const open = p.openTasks.length
     ? p.openTasks.map((t) => `#${t.no} [${t.department}] ${t.title}`).join('\n')
     : '(ไม่มี)';
@@ -94,7 +96,7 @@ export function buildPrompt(p: {
   }).join('\n');
   return `คุณคัดแยกแชทลูกค้าในกลุ่ม LINE เป็นงานของแต่ละฝ่าย ตอบเป็น JSON อย่างเดียว
 
-ฝ่าย: ${p.departments.map((d) => `${d.code}=${d.name}`).join(', ')}
+ฝ่าย: ${depts.map((d) => `${d.code}=${d.name}${d.aiHint ? ` (${d.aiHint})` : ''}`).join(', ')}
 หมวด:
 ${cats}
 
@@ -152,7 +154,7 @@ export function parseItems(raw: string, categories: Category[], openTasks: OpenT
   for (const x of list.slice(0, MAX_ITEMS)) {
     if (!x || typeof x !== 'object') continue;
     const it = x as Record<string, unknown>;
-    const department = isDepartment(it.department) ? it.department : null;
+    const department = isActiveDepartment(it.department) ? it.department : null;
     const cat = categories.find((c) => c.code === String(it.category ?? '').trim().toUpperCase());
     const appendNo = Number(it.append_to);
     const conf = Number(it.confidence);
@@ -196,7 +198,7 @@ export async function runTriage(opts: { force?: boolean } = {}, now = new Date()
     const s = await getTriageSettings();
     if (!s.enabled && !opts.force) { sum.note = 'ปิดอยู่'; return sum; }
 
-    const departments = await Department.find().sort({ code: 1 }).lean();
+    const departments = await Department.find().sort({ order: 1, code: 1 }).lean();
     const staffGroups = departments.map((d) => d.notifyGroupId).filter(Boolean) as Types.ObjectId[];
     const quietBefore = new Date(now.getTime() - s.quietMinutes * 60_000);
     const since = new Date(now.getTime() - LOOKBACK_MS);
@@ -237,7 +239,7 @@ type Outcome = 'skipped' | 'pending' | 'created' | 'appended' | 'failed';
 
 async function triageOne(
   c: IConversation, snapshotAt: Date, s: ITriageSettings,
-  departments: { code: DeptCode; name: string }[], categories: Category[], actor: Actor, attempts: number,
+  departments: { code: DeptCode; name: string; isActive?: boolean; aiHint?: string }[], categories: Category[], actor: Actor, attempts: number,
 ): Promise<{ outcomes: Outcome[]; alerts: Alert[] }> {
   // New messages = since the last decided stretch; still-pending items of later stretches are re-read and merged
   const prev = await TriageSuggestion.findOne({ conversationId: c._id, snapshotAt: { $lt: snapshotAt }, status: { $ne: 'pending' } })

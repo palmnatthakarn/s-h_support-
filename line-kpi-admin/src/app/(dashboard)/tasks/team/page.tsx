@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Sparkles, Users } from 'lucide-react';
+import { ArrowLeft, Building2, Sparkles, Users } from 'lucide-react';
 import { tasksApi } from '@/lib/api';
 import {
-  DEPARTMENTS, ROLE_LABEL, TASK_ROLES, when, type DepartmentInfo, type TeamData, type TeamUser, type TriageSettings, type TriageStats,
+  ROLE_LABEL, TASK_ROLES, when, type DepartmentInfo, type TeamData, type TeamUser, type TriageSettings, type TriageStats,
 } from '@/lib/tasks';
 import { Btn, field } from '@/components/tasks/ui';
 import { SheetPanel } from '@/components/tasks/SheetPanel';
 
-/** Task board team settings: each user's role and departments, link to LINE employee, and department SLA. */
+/** Task board team settings: each user's role and departments, link to LINE employee. Departments and SLA: /tasks/departments (task 050). */
 export default function TaskTeamPage() {
   const [team, setTeam] = useState<TeamData | null>(null);
   const [departments, setDepartments] = useState<DepartmentInfo[]>([]);
@@ -40,7 +40,7 @@ export default function TaskTeamPage() {
         </div>
         <div>
           <h1 className="text-2xl font-headline font-extrabold text-on-surface">ตั้งค่าทีม</h1>
-          <p className="text-xs text-on-surface-variant">ฝ่ายและบทบาทในบอร์ดงานของผู้ใช้แต่ละคน และเวลา SLA ของแต่ละฝ่าย</p>
+          <p className="text-xs text-on-surface-variant">ฝ่ายและบทบาทในบอร์ดงานของผู้ใช้แต่ละคน · AI คัดแยก · ชีต</p>
         </div>
         {msg && <span className="ml-auto text-sm text-emerald-600 font-semibold">{msg}</span>}
       </div>
@@ -54,18 +54,16 @@ export default function TaskTeamPage() {
         </p>
         {!team ? <div className="h-40 bg-surface-container rounded-2xl animate-pulse" /> : (
           <div className="space-y-2">
-            {team.users.map((u) => <UserRow key={u.id} u={u} team={team} onSaved={() => { flash('บันทึกแล้ว'); load(); }} onError={setError} />)}
+            {team.users.map((u) => <UserRow key={u.id} u={u} team={team} departments={departments} onSaved={() => { flash('บันทึกแล้ว'); load(); }} onError={setError} />)}
           </div>
         )}
       </section>
 
-      <section className="space-y-2">
-        <h2 className="font-bold text-on-surface">เวลา SLA (นาที)</h2>
-        <p className="text-xs text-on-surface-variant">นับจากข้อความแรกของลูกค้า · รับงาน = มีคนกดรับ · ตอบครั้งแรก = ผู้รับผิดชอบเริ่มดำเนินการ · แก้เสร็จ = กด &quot;แก้แล้ว&quot;</p>
-        <div className="space-y-2">
-          {departments.map((d) => <DeptRow key={d.code} d={d} onSaved={() => { flash('บันทึก SLA แล้ว'); load(); }} onError={setError} />)}
-        </div>
-      </section>
+      <Link href="/tasks/departments"
+        className="flex items-center gap-2 rounded-2xl px-4 py-3 border bg-surface-container-lowest border-surface-container-high/30 text-sm hover:border-primary/40">
+        <Building2 className="w-4 h-4 text-primary" />
+        <span className="text-on-surface">เพิ่มฝ่าย แก้ชื่อ สี และเวลา SLA ของฝ่าย ย้ายไปที่เมนู <b>ฝ่ายและ SLA</b></span>
+      </Link>
 
       <TriagePanel departments={departments} flash={flash} onError={setError} onDeptSaved={load} />
 
@@ -74,7 +72,9 @@ export default function TaskTeamPage() {
   );
 }
 
-function UserRow({ u, team, onSaved, onError }: { u: TeamUser; team: TeamData; onSaved: () => void; onError: (e: string) => void }) {
+function UserRow({ u, team, departments, onSaved, onError }: {
+  u: TeamUser; team: TeamData; departments: DepartmentInfo[]; onSaved: () => void; onError: (e: string) => void;
+}) {
   const [role, setRole] = useState(u.role);
   const [depts, setDepts] = useState<string[]>(u.departments);
   const [employeeId, setEmployeeId] = useState(u.employeeId);
@@ -106,9 +106,10 @@ function UserRow({ u, team, onSaved, onError }: { u: TeamUser; team: TeamData; o
           <select className={field} value={role} onChange={(e) => setRole(e.target.value as TeamUser['role'])} aria-label="บทบาท">
             {TASK_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
           </select>
-          <div className="flex gap-3">
-            {DEPARTMENTS.map((d) => (
-              <label key={d} className="flex items-center gap-1 text-sm">
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
+            {/* closed departments show only for people still in them, so they can be taken out */}
+            {departments.filter((x) => x.isActive !== false || u.departments.includes(x.code)).map(({ code: d, name, isActive }) => (
+              <label key={d} className={`flex items-center gap-1 text-sm ${isActive === false ? 'opacity-50' : ''}`} title={`${name}${isActive === false ? ' (ปิดใช้งาน)' : ''}`}>
                 <input type="checkbox" checked={depts.includes(d)}
                   onChange={(e) => setDepts((cur) => (e.target.checked ? [...cur, d] : cur.filter((x) => x !== d)))} />
                 {d}
@@ -121,41 +122,6 @@ function UserRow({ u, team, onSaved, onError }: { u: TeamUser; team: TeamData; o
         <option value="">— ไม่ผูกพนักงาน LINE —</option>
         {team.employees.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.employeeCode})</option>)}
       </select>
-      <Btn kind="primary" className="ml-auto" disabled={!dirty || busy} onClick={save}>บันทึก</Btn>
-    </div>
-  );
-}
-
-function DeptRow({ d, onSaved, onError }: { d: DepartmentInfo; onSaved: () => void; onError: (e: string) => void }) {
-  const [v, setV] = useState({ name: d.name, acceptMin: d.acceptMin, responseMin: d.responseMin, resolveMin: d.resolveMin });
-  const [busy, setBusy] = useState(false);
-  const dirty = v.name !== d.name || v.acceptMin !== d.acceptMin || v.responseMin !== d.responseMin || v.resolveMin !== d.resolveMin;
-  const num = (k: 'acceptMin' | 'responseMin' | 'resolveMin', label: string) => (
-    <label className="flex items-center gap-1.5 text-sm">
-      <span className="text-on-surface-variant text-xs">{label}</span>
-      <input type="number" min={1} className={`${field} w-24`} value={v[k]} onChange={(e) => setV({ ...v, [k]: Number(e.target.value) })} />
-    </label>
-  );
-
-  async function save() {
-    setBusy(true);
-    try {
-      await tasksApi.saveDepartment(d.code, v);
-      onSaved();
-    } catch (e) {
-      onError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 border bg-surface-container-lowest border-surface-container-high/30">
-      <span className="w-12 font-bold text-on-surface">{d.code}</span>
-      <input className={`${field} w-32`} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} aria-label="ชื่อฝ่าย" />
-      {num('acceptMin', 'รับงาน')}
-      {num('responseMin', 'ตอบครั้งแรก')}
-      {num('resolveMin', 'แก้เสร็จ')}
       <Btn kind="primary" className="ml-auto" disabled={!dirty || busy} onClick={save}>บันทึก</Btn>
     </div>
   );

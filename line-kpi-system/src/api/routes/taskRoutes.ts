@@ -11,7 +11,11 @@ import {
   HttpError, addNote, assignTask, cancelTask, claimTask, closeTask, createTask, editTask, getTask, listTasks,
   reopenTask, resolveActor, transferTask, transitionTask, type Actor,
 } from '../../services/TaskService';
-import { DEPARTMENTS, TASK_ROLES, isDepartment, type TaskRole } from '../../types/tasks';
+import { Task } from '../../models/Task';
+import { DEPARTMENT_SORT, refreshDepartments } from '../../services/Departments';
+import {
+  DEFAULT_DEPARTMENTS, DEPARTMENT_CODE_RE, DEPARTMENT_COLORS, OPEN_STATUSES, TASK_ROLES, isDepartment, type TaskRole,
+} from '../../types/tasks';
 
 /**
  * Task board — /api/v1/tasks (API key + JWT + permission `tasks`, set in router.ts).
@@ -38,7 +42,7 @@ const canManageTeam = (req: Request) => !!req.adminUser && (req.adminUser.isSupe
 // GET /api/v1/tasks/meta — who I am, departments + SLA, people, categories
 router.get('/meta', async (req: Request, res: Response) => {
   const [departments, staff, categories] = await Promise.all([
-    Department.find().sort({ code: 1 }).lean(),
+    Department.find().sort(DEPARTMENT_SORT).lean(),
     AdminUser.find({ isActive: true }).select('displayName isSuperAdmin taskRole departments').sort({ displayName: 1 }).lean(),
     IssueCategoryMaster.find({ isActive: true, code: { $exists: true, $ne: '' } }).select('code name department').sort({ code: 1 }).lean(),
   ]);
@@ -47,6 +51,7 @@ router.get('/meta', async (req: Request, res: Response) => {
     departments: departments.map((d) => ({
       code: d.code, name: d.name, acceptMin: d.acceptMin, responseMin: d.responseMin, resolveMin: d.resolveMin,
       notifyGroupId: d.notifyGroupId ? String(d.notifyGroupId) : '',
+      isActive: d.isActive !== false, color: d.color ?? '', aiHint: d.aiHint ?? '', order: d.order ?? 100,
     })),
     staff: staff.map((s) => ({
       id: String(s._id), name: s.displayName,
@@ -105,11 +110,8 @@ router.put('/team/:userId', async (req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
-// PUT /api/v1/tasks/departments/:code { name, acceptMin, responseMin, resolveMin }
-router.put('/departments/:code', async (req: Request, res: Response) => {
-  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่า SLA ได้เฉพาะผู้มีสิทธิ์ตั้งค่าทีม');
-  if (!DEPARTMENTS.includes(req.params.code as never)) throw new HttpError(404, 'ไม่พบฝ่าย');
-  const body = req.body as Record<string, unknown>;
+/** Checks the editable department fields in a body (task 050); only the ones present are returned. */
+async function departmentFields(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const set: Record<string, unknown> = {};
   if (body.name !== undefined) {
     const n = String(body.name).trim().slice(0, 50);
@@ -129,7 +131,64 @@ router.put('/departments/:code', async (req: Request, res: Response) => {
     else if (typeof g === 'string' && Types.ObjectId.isValid(g) && (await CustomerGroup.exists({ _id: g }))) set.notifyGroupId = g;
     else throw new HttpError(400, 'ไม่พบกลุ่ม LINE');
   }
-  await Department.updateOne({ code: req.params.code }, { $set: set });
+  if (body.color !== undefined) {
+    const c = String(body.color ?? '');
+    if (c && !DEPARTMENT_COLORS.includes(c as never)) throw new HttpError(400, 'สีไม่ถูกต้อง');
+    set.color = c;
+  }
+  if (body.aiHint !== undefined) set.aiHint = String(body.aiHint ?? '').trim().slice(0, 300);
+  if (body.order !== undefined) {
+    const o = Number(body.order);
+    if (!Number.isInteger(o) || o < 0 || o > 999) throw new HttpError(400, 'ลำดับต้องเป็นเลข 0–999');
+    set.order = o;
+  }
+  return set;
+}
+
+// POST /api/v1/tasks/departments { code, name, acceptMin, responseMin, resolveMin, color, aiHint, order } — add a department
+router.post('/departments', async (req: Request, res: Response) => {
+  if (!canManageTeam(req)) throw new HttpError(403, 'เพิ่มฝ่ายได้เฉพาะผู้มีสิทธิ์ตั้งค่าทีม');
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const code = String(body.code ?? '').trim().toUpperCase();
+  if (!DEPARTMENT_CODE_RE.test(code)) throw new HttpError(400, 'รหัสฝ่ายต้องเป็นภาษาอังกฤษตัวใหญ่/ตัวเลข 2–10 ตัว ขึ้นต้นด้วยตัวอักษร เช่น HR');
+  if (await Department.exists({ code })) throw new HttpError(409, `มีฝ่ายรหัส ${code} อยู่แล้ว`);
+  const cs = DEFAULT_DEPARTMENTS.find((d) => d.code === 'CS')!;
+  const top = await Department.findOne().sort({ order: -1 }).select('order').lean();
+  const doc: Record<string, unknown> = {
+    code, acceptMin: cs.acceptMin, responseMin: cs.responseMin, resolveMin: cs.resolveMin, order: (top?.order ?? 0) + 1,
+    ...(await departmentFields(body)),
+  };
+  if (!doc.name) throw new HttpError(400, 'ใส่ชื่อฝ่าย');
+  try {
+    await Department.create(doc);
+  } catch (e) {
+    if ((e as { code?: number }).code === 11000) throw new HttpError(409, `มีฝ่ายรหัส ${code} อยู่แล้ว`);
+    throw e;
+  }
+  await refreshDepartments();
+  res.status(201).json({ ok: true, code });
+});
+
+// PUT /api/v1/tasks/departments/:code { name, acceptMin, responseMin, resolveMin, notifyGroupId, color, aiHint, order, isActive }
+router.put('/departments/:code', async (req: Request, res: Response) => {
+  if (!canManageTeam(req)) throw new HttpError(403, 'ตั้งค่า SLA ได้เฉพาะผู้มีสิทธิ์ตั้งค่าทีม');
+  const code = req.params.code;
+  if (!(await Department.exists({ code }))) throw new HttpError(404, 'ไม่พบฝ่าย');
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const set = await departmentFields(body);
+  if (body.isActive !== undefined) {
+    const on = body.isActive === true;
+    if (!on) {
+      // close only an empty queue: open work would be stuck in a department nobody can pick any more
+      const open = await Task.countDocuments({ department: code, status: { $in: OPEN_STATUSES } });
+      if (open) throw new HttpError(400, `ปิดฝ่ายไม่ได้ ยังมีงานค้าง ${open} งาน — ปิดหรือส่งต่องานเหล่านั้นก่อน`);
+      const others = await Department.countDocuments({ code: { $ne: code }, isActive: { $ne: false } });
+      if (!others) throw new HttpError(400, 'ต้องเหลือฝ่ายที่เปิดใช้งานอย่างน้อย 1 ฝ่าย');
+    }
+    set.isActive = on;
+  }
+  await Department.updateOne({ code }, { $set: set });
+  await refreshDepartments();
   res.json({ ok: true });
 });
 

@@ -3,8 +3,14 @@
  * (labels, columns, transitions). Change both together.
  */
 
-export const DEPARTMENTS = ['IT', 'ACC', 'CS'] as const;
-export type Department = (typeof DEPARTMENTS)[number];
+/** Department code (IT, ACC, CS, or any added in "ฝ่ายและ SLA", task 050) — the list comes from meta.departments */
+export type Department = string;
+/** Same rule as the server: 2–10 chars, A–Z then A–Z/0–9 */
+export const DEPARTMENT_CODE_RE = /^[A-Z][A-Z0-9]{1,9}$/;
+export const DEPARTMENT_COLORS = ['sky', 'violet', 'emerald', 'amber', 'rose', 'teal', 'indigo', 'orange'] as const;
+export const COLOR_LABEL: Record<string, string> = {
+  sky: 'ฟ้า', violet: 'ม่วง', emerald: 'เขียว', amber: 'เหลือง', rose: 'ชมพู', teal: 'เขียวน้ำทะเล', indigo: 'คราม', orange: 'ส้ม', '': 'เทา',
+};
 
 export const TASK_STATUSES = [
   'NEW', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_CUSTOMER', 'WAITING_INTERNAL', 'RESOLVED', 'CLOSED', 'CANCELLED',
@@ -100,7 +106,13 @@ export interface TaskEventItem {
 
 export interface TaskDetail { task: TaskItem; messages: TaskMessage[]; events: TaskEventItem[] }
 
-export interface DepartmentInfo { code: Department; name: string; acceptMin: number; responseMin: number; resolveMin: number; notifyGroupId: string }
+export interface DepartmentInfo {
+  code: Department; name: string; acceptMin: number; responseMin: number; resolveMin: number; notifyGroupId: string;
+  /** closed departments take no new work (task 050) */
+  isActive: boolean; color: string; aiHint: string; order: number;
+}
+/** Departments that can take new work (create, transfer, AI, sheets) */
+export const activeDepartments = (list: DepartmentInfo[]) => list.filter((d) => d.isActive !== false);
 export interface StaffInfo { id: string; name: string; role: TaskRole; departments: Department[] }
 export interface CategoryInfo { code: string; name: string; department: Department }
 export interface TaskMeta {

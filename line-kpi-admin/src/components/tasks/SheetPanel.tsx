@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
 import { tasksApi } from '@/lib/api';
 import {
-  DEPARTMENTS, when, type Department, type DepartmentInfo, type SheetColumnKey, type SheetsData, type SheetSourceInfo,
+  activeDepartments, when, type Department, type DepartmentInfo, type SheetColumnKey, type SheetsData, type SheetSourceInfo,
 } from '@/lib/tasks';
 import { Btn, field } from './ui';
 
@@ -206,7 +206,7 @@ export function SheetPanel({ departments, flash, onError }: {
             <label className="flex items-center gap-1.5 text-sm">
               <span className="text-xs text-on-surface-variant">ฝ่ายตั้งต้น</span>
               <select className={field} value={add.defaultDepartment} onChange={(e) => setAdd({ ...add, defaultDepartment: e.target.value as Department })}>
-                {DEPARTMENTS.map((d) => <option key={d} value={d}>{deptName(d)}</option>)}
+                {activeDepartments(departments).map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
               </select>
             </label>
             <Btn kind="primary" disabled={busy || !add.name.trim()} onClick={() => wrap(async () => {
@@ -285,7 +285,7 @@ function SourceCard({ s, base, busy, departments, token, save, newToken, remove 
         <label className="flex items-center gap-1.5 text-sm">
           <span className="text-xs text-on-surface-variant">{v.lockDepartment ? 'ฝ่ายของแท็บนี้' : 'ฝ่ายตั้งต้น'}</span>
           <select className={field} value={v.defaultDepartment} onChange={(e) => setV({ ...v, defaultDepartment: e.target.value as Department })}>
-            {DEPARTMENTS.map((d) => <option key={d} value={d}>{departments.find((x) => x.code === d)?.name ?? d}</option>)}
+            {departments.filter((d) => d.isActive !== false || d.code === v.defaultDepartment).map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
           </select>
         </label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.lockDepartment} onChange={(e) => setV({ ...v, lockDepartment: e.target.checked })} /> ทุกแถวในแท็บนี้เป็นงานฝ่ายนี้</label>

@@ -1,5 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose';
-import { DEPARTMENTS, PRIORITIES, TASK_STATUSES, type Department, type Priority, type TaskStatus } from '../types/tasks';
+import { PRIORITIES, TASK_STATUSES, type Department, type Priority, type TaskStatus } from '../types/tasks';
 
 /** A task card on the support board (one customer issue, owned by one admin user). */
 export interface ITask extends Document {
@@ -39,7 +39,7 @@ const taskSchema = new Schema<ITask>(
     no: { type: Number, required: true, unique: true },
     title: { type: String, required: true, trim: true, maxlength: 200 },
     description: { type: String, default: '', maxlength: 5000 },
-    department: { type: String, enum: DEPARTMENTS, required: true },
+    department: { type: String, required: true },
     categoryCode: { type: String, default: '' },
     status: { type: String, enum: TASK_STATUSES, default: 'NEW', required: true },
     priority: { type: String, enum: PRIORITIES, default: 'NORMAL' },

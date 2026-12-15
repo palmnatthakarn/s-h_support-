@@ -10,7 +10,7 @@ import { Department } from '../models/Department';
 import { IssueCategoryMaster } from '../models/IssueCategoryMaster';
 import { SheetIntake, SheetSource, type DeptFrom, type ISheetSource } from '../models/SheetSource';
 import { getTriageSettings } from '../models/TriageSuggestion';
-import { PRIORITIES, isDepartment, type Department as DeptCode, type Priority } from '../types/tasks';
+import { PRIORITIES, isActiveDepartment, type Department as DeptCode, type Priority } from '../types/tasks';
 import { aiRouter } from './ai/AiRouter';
 import { pushDepartmentAlerts } from './DepartmentAlerts';
 import { HttpError, createTask } from './TaskService';
@@ -70,7 +70,7 @@ export function matchDepartment(v: string, departments: { code: string; name: st
   if (!x) return null;
   for (const d of departments) {
     const name = norm(d.name).replace(/^ฝ่าย/, '');
-    if (x === d.code.toLowerCase() || (name && (x === name || x.includes(name)))) return isDepartment(d.code) ? d.code : null;
+    if (x === d.code.toLowerCase() || (name && (x === name || x.includes(name)))) return isActiveDepartment(d.code) ? d.code : null;
   }
   return null;
 }

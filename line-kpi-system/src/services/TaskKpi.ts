@@ -36,7 +36,7 @@ export async function taskKpi(from: string, to: string, departments: DeptCode[] 
   const end = new Date(new Date(`${to}T00:00:00+07:00`).getTime() + 86_400_000);
   const inDept = departments ? { department: { $in: departments } } : {};
 
-  const depts = await Department.find(departments ? { code: { $in: departments } } : {}).sort({ code: 1 }).lean();
+  const depts = await Department.find(departments ? { code: { $in: departments } } : {}).sort({ order: 1, code: 1 }).lean();
   const sla = new Map(depts.map((d) => [d.code as DeptCode, d]));
 
   // who took which task in the range

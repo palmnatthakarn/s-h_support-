@@ -6,7 +6,7 @@ import { TriageSuggestion, getTriageSettings } from '../../models/TriageSuggesti
 import { pushTextToGroup } from '../../services/LinePush';
 import { HttpError, appendMessages, createTask, isAdmin, isHeadOf, type Actor } from '../../services/TaskService';
 import { runTriage } from '../../services/TriageService';
-import { isDepartment } from '../../types/tasks';
+import { isActiveDepartment, isDepartment } from '../../types/tasks';
 
 /**
  * AI triage inbox (task 040) — /api/v1/tasks/triage, mounted inside taskRoutes (actor is resolved there).
@@ -60,7 +60,7 @@ router.post('/:id/accept', async (req: Request, res: Response) => {
   const s = await loadPending(req.params.id);
   const b = req.body ?? {};
   const dept = b.department;
-  if (!isDepartment(dept)) throw new HttpError(400, 'เลือกฝ่าย');
+  if (!isActiveDepartment(dept)) throw new HttpError(400, 'เลือกฝ่าย (ฝ่ายที่เปิดใช้งาน)');
   if (!isHeadOf(a, dept)) throw new HttpError(403, 'ยืนยันได้เฉพาะหัวหน้าฝ่ายนั้นหรือผู้ดูแล');
   // Lock the suggestion first so two heads cannot create two tasks
   const lock = await TriageSuggestion.updateOne({ _id: s._id, status: 'pending' }, { $set: { status: 'accepted' } });

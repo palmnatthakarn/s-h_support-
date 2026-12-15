@@ -12,7 +12,7 @@ import { Message } from '../models/Message';
 import { Task, type ITask } from '../models/Task';
 import { TaskEvent, type TaskEventKind } from '../models/TaskEvent';
 import {
-  ACTIVE_STATUSES, OPEN_STATUSES, PRIORITIES, TASK_STATUSES, canTransition, isDepartment, needsReason,
+  ACTIVE_STATUSES, OPEN_STATUSES, PRIORITIES, TASK_STATUSES, canTransition, isActiveDepartment, isDepartment, needsReason,
   type Department, type Priority, type TaskRole, type TaskStatus,
 } from '../types/tasks';
 import type { JwtPayload } from '../types/auth';
@@ -200,7 +200,7 @@ export interface TaskOrigin { source: 'sheet'; sourceRef: string }
 export async function createTask(a: Actor, input: CreateInput, now = new Date(), origin?: TaskOrigin) {
   if (a.role === 'viewer') throw new HttpError(403, 'ผู้ดูอย่างเดียวสร้างงานไม่ได้');
   const dept = input.department;
-  if (!isDepartment(dept)) throw new HttpError(400, 'เลือกฝ่าย');
+  if (!isActiveDepartment(dept)) throw new HttpError(400, 'เลือกฝ่าย (ฝ่ายนี้ไม่มีหรือปิดใช้งานแล้ว)');
   if (!canWork(a, dept)) throw new HttpError(403, 'สร้างงานได้เฉพาะฝ่ายของตัวเอง');
   const title = text(input.title, 200);
   if (!title) throw new HttpError(400, 'ใส่หัวข้องาน');
@@ -324,7 +324,7 @@ export async function transferTask(a: Actor, id: string, department: unknown, re
   const t = await load(id);
   const allowed = isOwnerOrHead(a, t) || (t.status === 'NEW' && canWork(a, t.department));
   if (!allowed) throw new HttpError(403, 'ส่งต่อได้เฉพาะผู้รับผิดชอบ หัวหน้าฝ่าย หรือคนในฝ่ายตอนงานยังไม่มีคนรับ');
-  if (!isDepartment(department) || department === t.department) throw new HttpError(400, 'เลือกฝ่ายปลายทาง');
+  if (!isActiveDepartment(department) || department === t.department) throw new HttpError(400, 'เลือกฝ่ายปลายทาง (ฝ่ายที่เปิดใช้งาน)');
   if (!ACTIVE_STATUSES.includes(t.status)) throw new HttpError(400, 'งานนี้ส่งต่อไม่ได้แล้ว');
   const why = text(reason, 500);
   if (!why) throw new HttpError(400, 'ระบุเหตุผลที่ส่งต่อ');

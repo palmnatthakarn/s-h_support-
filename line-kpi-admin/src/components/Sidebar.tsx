@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Users, Bot, UserCheck,
   BarChart2, FileText, MessageSquare, Activity, Settings, Tag,
-  Shield, UserCog, LogOut, ClipboardCheck, KanbanSquare, Settings2, ChevronDown, Trophy, BarChart3
+  Shield, UserCog, LogOut, ClipboardCheck, KanbanSquare, Settings2, ChevronDown, Trophy, BarChart3, Building2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -21,6 +21,7 @@ const navItems: NavItem[] = [
     children: [
       { label: 'บอร์ด', href: '/tasks', icon: KanbanSquare, permission: 'tasks' },
       { label: 'ตั้งค่าทีม', href: '/tasks/team', icon: Settings2, permission: 'team-settings' },
+      { label: 'ฝ่ายและ SLA', href: '/tasks/departments', icon: Building2, permission: 'team-settings' },
     ],
   },
   { label: 'จอ Monitor', href: '/monitor', icon: Activity, permission: 'monitor' },

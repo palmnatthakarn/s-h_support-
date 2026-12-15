@@ -14,6 +14,7 @@ import { startSheetAlertLoop } from './services/SheetIntakeService';
 import { config } from './config';
 import { seedSuperAdmin } from './models/AdminUser';
 import { seedDepartments } from './models/Department';
+import { startDepartmentRegistry } from './services/Departments';
 import { seedIssueCategoryMaster, seedTaskCategories } from './models/IssueCategoryMaster';
 
 const app = express();
@@ -83,6 +84,7 @@ async function bootstrap(): Promise<void> {
   // Task board: departments with default SLA and IT-01…CS-06 categories (only adds what is missing)
   await seedIssueCategoryMaster();
   await seedDepartments();
+  await startDepartmentRegistry();
   await seedTaskCategories();
 
   // Warm up all caches before accepting traffic

@@ -156,7 +156,7 @@ export function TaskDrawer({ id, meta, onClose, onChanged, toast }: {
             <Btn disabled={busy} onClick={async () => {
               const dep = await ask({
                 title: 'ส่งต่อฝ่าย', label: 'ฝ่ายปลายทาง',
-                options: meta.departments.filter((x) => x.code !== t.department).map((x) => ({ value: x.code, label: x.name })),
+                options: meta.departments.filter((x) => x.code !== t.department && x.isActive !== false).map((x) => ({ value: x.code, label: x.name })),
               });
               if (!dep) return;
               const r = await ask({ title: 'ส่งต่อฝ่าย', label: 'เหตุผล (เวลา SLA นับต่อ ไม่เริ่มใหม่)', required: true });

@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
-import { DEPARTMENTS, type Department } from '../../types/tasks';
+import { isActiveDepartment } from '../../types/tasks';
 import { Types } from 'mongoose';
 import { Employee } from '../../models/Employee';
 import { AdminUser, getEffectivePermissions } from '../../models/AdminUser';
@@ -138,7 +138,7 @@ adminUserRoutes.put('/for-employee/:employeeId', async (req: Request, res: Respo
       const base = email.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 24) || 'staff';
       let username = base;
       for (let i = 2; await AdminUser.exists({ username }); i++) username = `${base}${i}`;
-      const dept = (DEPARTMENTS as readonly string[]).includes(emp.department ?? '') ? [emp.department as Department] : [];
+      const dept = isActiveDepartment(emp.department) ? [emp.department] : [];
       user = await AdminUser.create({
         username,
         passwordHash: await bcrypt.hash(randomBytes(32).toString('base64url'), 12),

@@ -4,16 +4,22 @@ import { isDepartment } from '../../types/tasks';
 
 const router = Router();
 
-/** Optional task board fields: department (IT/ACC/CS or '' to clear) and code. Returns an error text when invalid. */
+/** Optional task board fields: department (a department code or '' to clear) and code. Returns an error text when invalid. */
 function taskFields(body: unknown): { department?: string | null; code?: string } | string {
   const b = (body ?? {}) as { department?: unknown; code?: unknown };
   const out: { department?: string | null; code?: string } = {};
   if (b.department !== undefined) {
-    if (b.department !== '' && b.department !== null && !isDepartment(b.department)) return 'department must be IT, ACC or CS';
+    if (b.department !== '' && b.department !== null && !isDepartment(b.department)) return 'ไม่พบฝ่ายนี้';
     out.department = isDepartment(b.department) ? b.department : null;
   }
-  if (b.code !== undefined) out.code = String(b.code).trim().slice(0, 20);
+  if (b.code !== undefined) out.code = String(b.code).trim().toUpperCase().slice(0, 20);
   return out;
+}
+
+/** Task-board category codes are how tasks and the AI name a category, so two categories cannot share one. */
+async function codeTaken(code: string | undefined, exceptId?: string): Promise<boolean> {
+  if (!code) return false;
+  return !!(await IssueCategoryMaster.exists({ code, ...(exceptId ? { _id: { $ne: exceptId } } : {}) }));
 }
 
 // GET /api/v1/issue-categories
@@ -39,6 +45,11 @@ router.post('/', async (req: Request, res: Response) => {
   const task = taskFields(req.body);
   if (typeof task === 'string') {
     res.status(400).json({ error: task });
+    return;
+  }
+
+  if (await codeTaken(task.code)) {
+    res.status(409).json({ error: `รหัสหมวด ${task.code} มีอยู่แล้ว` });
     return;
   }
 
@@ -73,6 +84,10 @@ router.put('/:id', async (req: Request, res: Response) => {
     return;
   }
   Object.assign(update, task);
+  if (await codeTaken(task.code, req.params['id'])) {
+    res.status(409).json({ error: `รหัสหมวด ${task.code} มีอยู่แล้ว` });
+    return;
+  }
 
   const updated = await IssueCategoryMaster.findByIdAndUpdate(
     req.params['id'],

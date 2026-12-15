@@ -1,5 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose';
-import { DEPARTMENTS, PRIORITIES, type Department, type Priority } from '../types/tasks';
+import { PRIORITIES, type Department, type Priority } from '../types/tasks';
 
 /**
  * pending  — waiting for a head/admin in the "รอคัดแยก" inbox
@@ -64,7 +64,7 @@ const schema = new Schema<ITriageSuggestion>(
     skipReason: { type: String, default: '' },
 
     isTask: { type: Boolean, default: false },
-    department: { type: String, enum: [...DEPARTMENTS, null], default: null },
+    department: { type: String, default: null },
     categoryCode: { type: String, default: '' },
     title: { type: String, default: '' },
     summary: { type: String, default: '' },
@@ -82,7 +82,7 @@ const schema = new Schema<ITriageSuggestion>(
     decidedBy: { type: Schema.Types.ObjectId, ref: 'AdminUser', default: null },
     decidedByName: { type: String, default: '' },
     decidedAt: { type: Date, default: null },
-    finalDepartment: { type: String, enum: [...DEPARTMENTS, null], default: null },
+    finalDepartment: { type: String, default: null },
     edited: { type: Boolean, default: false },
     taskId: { type: Schema.Types.ObjectId, ref: 'Task', default: null },
     notifiedAt: { type: Date, default: null },

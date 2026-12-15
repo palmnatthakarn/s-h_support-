@@ -18,7 +18,7 @@ export function NewTaskDialog({ meta, onClose, onCreated, toast }: {
   toast: (msg: string, error?: boolean) => void;
 }) {
   const me = meta.me;
-  const myDepts = meta.departments.filter((d) => canWork(me, d.code));
+  const myDepts = meta.departments.filter((d) => d.isActive !== false && canWork(me, d.code));
   const [department, setDepartment] = useState<Department | ''>(myDepts[0]?.code ?? '');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');

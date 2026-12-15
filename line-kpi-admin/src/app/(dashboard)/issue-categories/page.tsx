@@ -1,15 +1,46 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { issueCategoriesApi } from '@/lib/api';
+import { issueCategoriesApi, tasksApi } from '@/lib/api';
 import type { IssueCategoryMaster } from '@/types/api';
 import { Plus, Pencil, Check, X, Tag } from 'lucide-react';
+import type { DepartmentInfo } from '@/lib/tasks';
+
+/** Next free task-board code for a department, e.g. HR-01, IT-07 */
+function nextCode(dept: string, all: IssueCategoryMaster[]): string {
+  const used = all.map((c) => c.code ?? '').filter((c) => c.startsWith(`${dept}-`)).map((c) => Number(c.slice(dept.length + 1)) || 0);
+  return `${dept}-${String(Math.max(0, ...used) + 1).padStart(2, '0')}`;
+}
+
+/** Task-board department + code for a category (task 050); hidden when the departments cannot be read */
+function TaskFields({ depts, all, department, code, onChange }: {
+  depts: DepartmentInfo[]; all: IssueCategoryMaster[]; department: string; code: string;
+  onChange: (v: { department: string; code: string }) => void;
+}) {
+  if (!depts.length) return null;
+  const cls = 'bg-surface-container border border-surface-container-high rounded-xl px-3 py-1.5 text-sm text-on-surface focus:ring-2 focus:ring-primary/20 outline-none';
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-xs text-on-surface-variant">ฝ่ายในบอร์ดงาน</span>
+      <select className={cls} value={department} aria-label="ฝ่าย"
+        onChange={(e) => { const d = e.target.value; onChange({ department: d, code: d ? (code && code.startsWith(`${d}-`) ? code : nextCode(d, all)) : '' }); }}>
+        <option value="">— ไม่ใช้ในบอร์ดงาน —</option>
+        {depts.filter((d) => d.isActive !== false || d.code === department).map((d) => <option key={d.code} value={d.code}>{d.code} · {d.name}</option>)}
+      </select>
+      {department && (
+        <input className={`${cls} w-28 uppercase`} maxLength={20} value={code} aria-label="รหัสหมวด" placeholder="รหัส เช่น HR-01"
+          onChange={(e) => onChange({ department, code: e.target.value.toUpperCase() })} />
+      )}
+    </div>
+  );
+}
 
 export default function IssueCategoriesPage() {
   const [categories, setCategories] = useState<IssueCategoryMaster[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [depts, setDepts] = useState<DepartmentInfo[]>([]);
 
   const load = () => {
     setLoading(true);
@@ -22,6 +53,7 @@ export default function IssueCategoriesPage() {
 
   useEffect(() => {
     load();
+    tasksApi.meta().then((m) => setDepts(m.departments)).catch(() => setDepts([]));
   }, []);
 
   return (
@@ -47,6 +79,8 @@ export default function IssueCategoriesPage() {
 
       {showAddForm && (
         <AddCategoryForm
+          depts={depts}
+          all={categories}
           onSave={() => { setShowAddForm(false); load(); }}
           onCancel={() => setShowAddForm(false)}
         />
@@ -69,6 +103,8 @@ export default function IssueCategoriesPage() {
               <EditCategoryRow
                 key={cat._id}
                 category={cat}
+                depts={depts}
+                all={categories}
                 onSave={() => { setEditingId(null); load(); }}
                 onCancel={() => setEditingId(null)}
               />
@@ -110,6 +146,11 @@ function CategoryRow({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <p className="text-sm font-semibold text-on-surface">{category.name}</p>
+          {category.department && (
+            <span className="text-[10px] bg-surface-container-high text-on-surface-variant rounded-full px-2 py-0.5 font-bold">
+              {category.code || category.department}
+            </span>
+          )}
           {!category.isActive && (
             <span className="text-[10px] bg-surface-container-high text-on-surface-variant rounded-full px-2 py-0.5 font-bold">
               ปิดใช้งาน
@@ -157,13 +198,19 @@ function CategoryRow({
 
 function EditCategoryRow({
   category,
+  depts,
+  all,
   onSave,
   onCancel,
 }: {
   category: IssueCategoryMaster;
+  depts: DepartmentInfo[];
+  all: IssueCategoryMaster[];
   onSave: () => void;
   onCancel: () => void;
 }) {
+  const [task, setTask] = useState({ department: category.department ?? '', code: category.code ?? '' });
+  const [error, setError] = useState('');
   const [name, setName] = useState(category.name);
   const [description, setDescription] = useState(category.description ?? '');
   const [keywords, setKeywords] = useState((category.keywords ?? []).join(', '));
@@ -177,9 +224,11 @@ function EditCategoryRow({
         name: name.trim(),
         description: description || undefined,
         keywords: keywords ? keywords.split(',').map((k) => k.trim()).filter(Boolean) : [],
+        ...(depts.length ? { department: task.department, code: task.department ? task.code.trim() : '' } : {}),
       });
       onSave();
-    } catch {
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'บันทึกไม่สำเร็จ');
     } finally {
       setSaving(false);
     }
@@ -222,17 +271,24 @@ function EditCategoryRow({
         placeholder="คำสำคัญ คั่นด้วย comma เช่น login, เข้าไม่ได้"
         className="w-full bg-surface-container border border-surface-container-high rounded-xl px-3 py-1.5 text-sm text-on-surface focus:ring-2 focus:ring-primary/20 outline-none"
       />
+      <TaskFields depts={depts} all={all} department={task.department} code={task.code} onChange={setTask} />
+      {error && <p className="text-xs text-red-500">{error}</p>}
     </div>
   );
 }
 
 function AddCategoryForm({
+  depts,
+  all,
   onSave,
   onCancel,
 }: {
+  depts: DepartmentInfo[];
+  all: IssueCategoryMaster[];
   onSave: () => void;
   onCancel: () => void;
 }) {
+  const [task, setTask] = useState({ department: '', code: '' });
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [keywords, setKeywords] = useState('');
@@ -248,6 +304,7 @@ function AddCategoryForm({
         name: name.trim(),
         description: description || undefined,
         keywords: keywords ? keywords.split(',').map((k) => k.trim()).filter(Boolean) : [],
+        ...(task.department ? { department: task.department, code: task.code.trim() } : {}),
       });
       onSave();
     } catch (e) {
@@ -279,6 +336,7 @@ function AddCategoryForm({
         placeholder="คำสำคัญ คั่นด้วย comma เช่น login, เข้าไม่ได้"
         className="w-full bg-surface-container border border-surface-container-high rounded-xl px-3 py-2 text-sm text-on-surface focus:ring-2 focus:ring-primary/20 outline-none"
       />
+      <TaskFields depts={depts} all={all} department={task.department} code={task.code} onChange={setTask} />
       <div className="flex gap-2 justify-end">
         <button
           onClick={onCancel}
