@@ -4,7 +4,7 @@ import { SheetIntake, SheetSource } from '../../models/SheetSource';
 import { getTriageSettings } from '../../models/TriageSuggestion';
 import { newToken } from '../../services/SheetIntakeService';
 import { HttpError } from '../../services/TaskService';
-import { isDepartment } from '../../types/tasks';
+import { isActiveDepartment } from '../../types/tasks';
 
 /**
  * Google Sheet sources (task 041) — /api/v1/tasks/sheets, mounted inside taskRoutes. Team managers only.
@@ -46,7 +46,7 @@ function fields(b: Record<string, unknown>): Record<string, unknown> {
   if (b.useAi !== undefined) set.useAi = b.useAi === true;
   if (b.lockDepartment !== undefined) set.lockDepartment = b.lockDepartment === true;
   if (b.defaultDepartment !== undefined) {
-    if (!isDepartment(b.defaultDepartment)) throw new HttpError(400, 'ฝ่ายตั้งต้นไม่ถูกต้อง');
+    if (!isActiveDepartment(b.defaultDepartment)) throw new HttpError(400, 'ฝ่ายตั้งต้นไม่ถูกต้อง');
     set.defaultDepartment = b.defaultDepartment;
   }
   if (b.sheetUrl !== undefined) {

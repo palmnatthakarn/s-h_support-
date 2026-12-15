@@ -5,6 +5,7 @@ import { configApi } from '@/lib/api';
 import type { SystemConfig, AiTaskName, AiProviderGroup, AiProviderInGroup, AiModelOption, MediaStorageConfig, DailyAnalysisMode } from '@/types/api';
 import { KNOWN_PROVIDERS, KNOWN_PROVIDERS_MAP } from '@/lib/knownProviders';
 import { cn } from '@/lib/utils';
+import { HolidaySettingsSection } from '@/components/HolidaySettingsSection';
 import {
   Plus, Trash2, Save, Zap, CheckCircle2, XCircle, Loader2,
   ChevronDown, Eye, EyeOff, X, GripVertical, HardDrive,
@@ -58,6 +59,7 @@ export default function SettingsPage() {
         <p className="text-xs text-on-surface-variant mt-1">จัดการกลุ่ม AI Provider, routing และ Cron Jobs</p>
       </div>
 
+      <HolidaySettingsSection />
       <MediaStorageSection config={config} onConfigUpdate={setConfig} />
       <ProviderGroupsSection config={config} onConfigUpdate={setConfig} />
       <TaskRoutingSection config={config} onConfigUpdate={setConfig} />

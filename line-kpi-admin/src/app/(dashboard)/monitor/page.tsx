@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { monitorApi, messagesApi, conversationsApi } from '@/lib/api';
+import { monitorApi, messagesApi, conversationsApi, holidaysApi, type HolidayInfo } from '@/lib/api';
 import type { MonitorGroup, MonitorEmployee, MonitorConversation, EmployeeStatus, Message, TriageStatus, TriageLayer } from '@/types/api';
 import { formatMs, formatDateTime, cn } from '@/lib/utils';
 import { RefreshCw, Activity, Clock, CheckCircle2, ChevronDown, ChevronUp, X, MessageCircle, CheckCircle, Loader2, Bot, ClipboardCheck } from 'lucide-react';
@@ -110,6 +110,8 @@ interface GroupModalState {
 }
 
 export default function MonitorPage() {
+  const [holiday, setHoliday] = useState<HolidayInfo | null>(null);
+  useEffect(() => { holidaysApi.get().then(setHoliday).catch(() => {}); }, []);
   const [activeTab, setActiveTab] = useState<ActiveTab>('groups');
   const [groups, setGroups] = useState<MonitorGroup[]>([]);
   const [loading, setLoading] = useState(true);
@@ -210,6 +212,12 @@ export default function MonitorPage() {
       </div>
 
       <Layer1CheckBanner message={layer1Check.message} onClose={layer1Check.clearMessage} />
+
+      {holiday?.todayIsHoliday && (
+        <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-300">
+          วันนี้เป็นวันหยุด ({holiday.todayName}) — แชทลูกค้าที่เข้ามาวันนี้แสดงเป็น <b>ปกติ</b> และจะเริ่มนับเวลารอในวันทำงานถัดไป
+        </div>
+      )}
 
       {/* Tab switcher */}
       <div className="flex gap-2">

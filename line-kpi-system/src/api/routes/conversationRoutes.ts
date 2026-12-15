@@ -3,6 +3,7 @@ import { Conversation } from '../../models/Conversation';
 import { AutoResolveLog } from '../../models/AutoResolveLog';
 import { TriageQueueItem } from '../../models/TriageQueueItem';
 import { readOptionalAdmin } from '../middleware/jwtAuth';
+import { recentHolidayRanges, effectiveAtExpr } from '../../services/Holidays';
 import { groupScope, withGroup, canSee } from '../../services/GroupScope';
 
 const MONITOR_NOTE = 'ยืนยันจากหน้า Monitor';
@@ -64,6 +65,7 @@ router.get('/grouped', async (req: Request, res: Response) => {
 
   const now = new Date();
   const slowThreshold = new Date(now.getTime() - SLOW_RESPONSE_MS);
+  const holidays = await recentHolidayRanges(now); // task 046
 
   const pipeline: object[] = [
     // Use index { lastMessageAt: -1 }
@@ -102,6 +104,7 @@ router.get('/grouped', async (req: Request, res: Response) => {
             { $ifNull: ['$lastEmployeeMessageAt', EPOCH] },
           ],
         },
+        _countFrom: effectiveAtExpr('$lastCustomerMessageAt', holidays),
       },
     },
     {
@@ -114,12 +117,17 @@ router.get('/grouped', async (req: Request, res: Response) => {
                 case: { $eq: ['$responseStatusOverride', 'normal'] },
                 then: 'normal',
               },
-              // Customer messaged last AND waited > 15 min → slow
+              // Sent on a day off, next working day not started yet → normal (task 046)
+              {
+                case: { $and: ['$_customerLast', { $gt: ['$_countFrom', now] }] },
+                then: 'normal',
+              },
+              // Customer messaged last AND waited > 15 min (counted from the next working day) → slow
               {
                 case: {
                   $and: [
                     '$_customerLast',
-                    { $lte: ['$lastCustomerMessageAt', slowThreshold] },
+                    { $lte: ['$_countFrom', slowThreshold] },
                   ],
                 },
                 then: 'slow',

@@ -20,6 +20,7 @@ import { autoResolveAgentRoutes, autoResolveAdminRoutes } from './routes/autoRes
 import { layer1Routes } from './routes/layer1Routes';
 import { taskRoutes } from './routes/taskRoutes';
 import { kpiRoutes } from './routes/kpiRoutes';
+import { holidayRoutes } from './routes/holidayRoutes';
 
 const apiRouter = Router();
 
@@ -55,5 +56,8 @@ apiRouter.use('/tasks', jwtAuth, requirePermission('tasks'), taskRoutes);
 
 // ── Reports: per-person task KPI (API key + JWT + 'kpi') ──
 apiRouter.use('/reports/kpi', jwtAuth, requirePermission('kpi'), kpiRoutes);
+
+// ── Days off (task 046): read by any login, changed with 'settings' ──
+apiRouter.use('/holidays', jwtAuth, holidayRoutes);
 
 export { apiRouter };

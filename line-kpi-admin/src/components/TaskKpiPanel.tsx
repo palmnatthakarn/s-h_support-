@@ -46,9 +46,10 @@ export function TaskKpiPanel({ date }: { date: string }) {
 
   function exportCsv() {
     if (!data) return;
-    const head = ['ชื่อ', 'รับงาน', 'รับทัน SLA', 'ปิดงาน', 'ปิดทัน SLA', 'เวลาปิดเฉลี่ย (นาที)', 'ค้างอยู่ตอนนี้', 'IT', 'ACC', 'CS'];
+    const codes = data.departments.map((d) => d.code);
+    const head = ['ชื่อ', 'รับงาน', 'รับทัน SLA', 'ปิดงาน', 'ปิดทัน SLA', 'เวลาปิดเฉลี่ย (นาที)', 'ค้างอยู่ตอนนี้', ...codes];
     const rows = data.people.map((p) => [p.name, p.received, p.receivedOnTime, p.closed, p.closedOnTime, p.avgResolveMin ?? '', p.openNow,
-      p.byDepartment.IT ?? 0, p.byDepartment.ACC ?? 0, p.byDepartment.CS ?? 0]);
+      ...codes.map((c) => p.byDepartment[c] ?? 0)]);
     const csv = [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));

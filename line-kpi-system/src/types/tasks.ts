@@ -3,8 +3,13 @@
  * The admin app keeps a copy in line-kpi-admin/src/lib/tasks.ts — change both together.
  */
 
-export const DEPARTMENTS = ['IT', 'ACC', 'CS'] as const;
-export type Department = (typeof DEPARTMENTS)[number];
+/** Departments are data (collection `departments`, task 050); these three are only the first seed. */
+export const SEED_DEPARTMENT_CODES = ['IT', 'ACC', 'CS'] as const;
+export type Department = string;
+/** 2–10 characters, A–Z then A–Z/0–9 (e.g. HR, SALES2); never changes after it is created */
+export const DEPARTMENT_CODE_RE = /^[A-Z][A-Z0-9]{1,9}$/;
+/** Colors the admin may pick for a department pill (the admin maps each to Tailwind classes) */
+export const DEPARTMENT_COLORS = ['sky', 'violet', 'emerald', 'amber', 'rose', 'teal', 'indigo', 'orange'] as const;
 
 export const TASK_STATUSES = [
   'NEW', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_CUSTOMER', 'WAITING_INTERNAL', 'RESOLVED', 'CLOSED', 'CANCELLED',
@@ -39,10 +44,10 @@ export const ACTIVE_STATUSES: readonly TaskStatus[] = [
 ];
 
 /** Default SLA in minutes (approved 2026-12-04): accept / first response / resolve */
-export const DEFAULT_DEPARTMENTS: { code: Department; name: string; acceptMin: number; responseMin: number; resolveMin: number }[] = [
-  { code: 'IT', name: 'IT', acceptMin: 10, responseMin: 15, resolveMin: 240 },
-  { code: 'ACC', name: 'บัญชี', acceptMin: 10, responseMin: 30, resolveMin: 480 },
-  { code: 'CS', name: 'CS', acceptMin: 5, responseMin: 15, resolveMin: 120 },
+export const DEFAULT_DEPARTMENTS: { code: Department; name: string; acceptMin: number; responseMin: number; resolveMin: number; color: string; order: number }[] = [
+  { code: 'IT', name: 'IT', acceptMin: 10, responseMin: 15, resolveMin: 240, color: 'sky', order: 1 },
+  { code: 'ACC', name: 'บัญชี', acceptMin: 10, responseMin: 30, resolveMin: 480, color: 'violet', order: 2 },
+  { code: 'CS', name: 'CS', acceptMin: 5, responseMin: 15, resolveMin: 120, color: 'emerald', order: 3 },
 ];
 
 /** Default task categories (Blueprint §5) — merged into IssueCategoryMaster */
@@ -67,4 +72,15 @@ export const TASK_CATEGORIES: { code: string; department: Department; name: stri
   { code: 'CS-06', department: 'CS', name: 'ตรวจความครบถ้วน' },
 ];
 
-export const isDepartment = (d: unknown): d is Department => DEPARTMENTS.includes(d as Department);
+// ---- department registry: a copy of the `departments` collection kept in memory so checks stay synchronous.
+// services/Departments.ts refreshes it at startup, after every change and every 60 s.
+let knownCodes = new Set<string>(SEED_DEPARTMENT_CODES);
+let activeCodes = new Set<string>(SEED_DEPARTMENT_CODES);
+export function setDepartmentRegistry(list: { code: string; isActive?: boolean }[]): void {
+  knownCodes = new Set(list.map((d) => d.code));
+  activeCodes = new Set(list.filter((d) => d.isActive !== false).map((d) => d.code));
+}
+/** Any department that exists, open or closed (reading, filters, history) */
+export const isDepartment = (d: unknown): d is Department => typeof d === 'string' && knownCodes.has(d);
+/** A department that new work may go to (create, transfer, AI, sheets, new categories) */
+export const isActiveDepartment = (d: unknown): d is Department => typeof d === 'string' && activeCodes.has(d);

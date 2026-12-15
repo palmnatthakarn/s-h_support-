@@ -1,5 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose';
-import { DEPARTMENTS, type Department } from '../types/tasks';
+import { type Department } from '../types/tasks';
 
 /**
  * Task 041 — a Google Sheet that sends its new rows to POST /webhook/sheets/:id (Apps Script in the sheet).
@@ -61,7 +61,7 @@ const sheetSourceSchema = new Schema<ISheetSource>(
     sheetGid: { type: Number, default: null },
     useAi: { type: Boolean, default: true },
     lockDepartment: { type: Boolean, default: true },
-    defaultDepartment: { type: String, enum: DEPARTMENTS, default: 'CS' },
+    defaultDepartment: { type: String, default: 'CS' },
     alertColumns: { type: [String], default: [] },
     dateHeader: { type: String, default: 'DATE' },
     dateColumn: { type: String, default: '' },
@@ -108,7 +108,7 @@ const sheetIntakeSchema = new Schema<ISheetIntake>(
     status: { type: String, enum: ['processing', 'created', 'failed'], default: 'processing' },
     taskId: { type: Schema.Types.ObjectId, ref: 'Task', default: null },
     taskNo: { type: Number, default: null },
-    department: { type: String, enum: [...DEPARTMENTS, null], default: null },
+    department: { type: String, default: null },
     departmentFrom: { type: String, enum: ['tab', 'column', 'ai', 'default', null], default: null },
     title: { type: String, default: '' },
     requester: { type: String, default: '' },

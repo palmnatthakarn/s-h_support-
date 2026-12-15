@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Inbox, KanbanSquare, Plus, RefreshCw } from 'lucide-react';
+import { Archive, Inbox, KanbanSquare, Plus, RefreshCw } from 'lucide-react';
 import { tasksApi } from '@/lib/api';
 import {
   COLUMNS, dur, slaOf, type TaskItem, type TaskMeta, type TaskStatus,
@@ -10,7 +10,7 @@ import { AskProvider } from '@/components/tasks/Ask';
 import { NewTaskDialog } from '@/components/tasks/NewTaskDialog';
 import { TaskDrawer } from '@/components/tasks/TaskDrawer';
 import { TriageDialog } from '@/components/tasks/TriageDialog';
-import { Btn, DeptPill, PrioPill, SLA_BORDER, SLA_TEXT, StatusPill, field } from '@/components/tasks/ui';
+import { Btn, DeptPill, PrioPill, SLA_BORDER, SLA_TEXT, StatusPill, field, registerDepartmentColors } from '@/components/tasks/ui';
 import { cn } from '@/lib/utils';
 
 type ColumnKey = (typeof COLUMNS)[number]['key'];
@@ -29,6 +29,9 @@ function TaskBoard() {
   const [meta, setMeta] = useState<TaskMeta | null>(null);
   const [metaError, setMetaError] = useState('');
   const [tasks, setTasks] = useState<TaskItem[] | null>(null);
+  /** board = open work · done = closed + cancelled (with who/when/why) */
+  const [view, setView] = useState<'board' | 'done'>('board');
+  const [ended, setEnded] = useState('');
   const [department, setDepartment] = useState('');
   const [mine, setMine] = useState(false);
   const [q, setQ] = useState('');
@@ -49,16 +52,19 @@ function TaskBoard() {
   const refresh = () => setTick((x) => x + 1);
 
   useEffect(() => {
-    tasksApi.meta().then(setMeta).catch((e: Error) => setMetaError(e.message));
+    tasksApi.meta().then((m) => { registerDepartmentColors(m.departments); setMeta(m); }).catch((e: Error) => setMetaError(e.message));
   }, []);
 
   useEffect(() => {
     let live = true;
-    tasksApi.list({ department, mine, q: query })
+    const f = view === 'done' ? { department, mine, q: query, scope: 'done' as const, ended } : { department, mine, q: query };
+    tasksApi.list(f)
       .then((t) => { if (live) { setTasks(t); setNow(Date.now()); } })
       .catch((e: Error) => toast(e.message, true));
     return () => { live = false; };
-  }, [department, mine, query, tick, toast]);
+  }, [view, ended, department, mine, query, tick, toast]);
+
+  const switchView = (v: 'board' | 'done') => { if (v !== view) { setTasks(null); setView(v); } };
 
   // จำนวนรายการที่ AI เสนอรอหัวหน้า/ผู้ดูแลตัดสิน (task 040)
   const decider = meta?.me.role === 'admin' || meta?.me.role === 'head';
@@ -116,12 +122,28 @@ function TaskBoard() {
             <KanbanSquare className="w-5 h-5 text-primary" />
           </div>
           <div>
-            <h1 className="text-2xl font-headline font-extrabold text-on-surface">บอร์ดงาน</h1>
+            <h1 className="text-2xl font-headline font-extrabold text-on-surface">{view === 'done' ? 'งานที่จบแล้ว' : 'บอร์ดงาน'}</h1>
             <p className="text-xs text-on-surface-variant">
               {meta ? `${meta.me.name} · ${meta.me.role === 'admin' ? 'ผู้ดูแล' : meta.me.departments.join(', ') || 'ยังไม่อยู่ฝ่ายไหน'}` : 'กำลังโหลด…'}
             </p>
           </div>
         </div>
+        <div className="flex rounded-xl bg-surface-container p-0.5" role="tablist" aria-label="มุมมอง">
+          {([['board', 'บอร์ด', KanbanSquare], ['done', 'งานที่จบแล้ว', Archive]] as const).map(([v, label, Icon]) => (
+            <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => switchView(v)}
+              className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-sm font-semibold transition-colors',
+                view === v ? 'bg-surface-container-lowest text-on-surface shadow-sm' : 'text-on-surface-variant hover:text-on-surface')}>
+              <Icon className="w-4 h-4" /> {label}
+            </button>
+          ))}
+        </div>
+        {view === 'done' && (
+          <select className={field} value={ended} onChange={(e) => setEnded(e.target.value)} aria-label="จบแบบไหน">
+            <option value="">ยกเลิกและปิดแล้ว</option>
+            <option value="CANCELLED">เฉพาะที่ยกเลิก</option>
+            <option value="CLOSED">เฉพาะที่ปิดแล้ว</option>
+          </select>
+        )}
         {/* ฝ่ายที่เห็น: ผู้ดูแลเลือกได้ทุกฝ่าย · คนอื่นเห็นเฉพาะฝ่ายที่ถูกกำหนดในตั้งค่าทีม (server กรองซ้ำ) */}
         {meta && (meta.me.role === 'admin' ? (
           <select className={field} value={department} onChange={(e) => setDepartment(e.target.value)} aria-label="ฝ่าย">
@@ -155,7 +177,13 @@ function TaskBoard() {
         )}
       </div>
 
-      {!tasks || !meta ? (
+      {view === 'done' ? (
+        !tasks || !meta ? (
+          <div className="h-64 bg-surface-container rounded-2xl animate-pulse" />
+        ) : (
+          <DoneList tasks={tasks} onOpen={setOpenId} />
+        )
+      ) : !tasks || !meta ? (
         <div className="grid md:grid-cols-3 gap-4">
           {COLUMNS.map((c) => <div key={c.key} className="h-64 bg-surface-container rounded-2xl animate-pulse" />)}
         </div>
@@ -236,6 +264,53 @@ function TaskBoard() {
           {toastMsg.text}
         </div>
       )}
+    </div>
+  );
+}
+
+const fmt = (iso: string) => new Date(iso).toLocaleString('th-TH', {
+  timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit',
+});
+
+/** Closed and cancelled work, newest first: who ended it, when, and the reason (cancel) or result (close). */
+function DoneList({ tasks, onOpen }: { tasks: TaskItem[]; onOpen: (id: string) => void }) {
+  if (!tasks.length) {
+    return <p className="rounded-2xl bg-surface-container-low text-center text-sm text-on-surface-variant py-16">ไม่มีงานที่จบแล้ว</p>;
+  }
+  return (
+    <div className="rounded-2xl bg-surface-container-low p-2 overflow-y-auto flex-1 min-h-0">
+      <ul className="space-y-1.5">
+        {tasks.map((t) => {
+          const e = t.ended;
+          const cancelled = t.status === 'CANCELLED';
+          return (
+            <li key={t._id}>
+              <button type="button" onClick={() => onOpen(t._id)}
+                className="w-full text-left rounded-xl bg-surface-container-lowest p-3 border border-surface-container-high/40 hover:shadow-md transition-shadow">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs font-bold text-on-surface-variant">#{t.no}</span>
+                  <DeptPill d={t.department} />
+                  <StatusPill s={t.status} />
+                  <span className="text-sm font-semibold text-on-surface break-words min-w-0">{t.title}</span>
+                  {t.customerGroupId?.name && <span className="text-xs text-on-surface-variant truncate">· {t.customerGroupId.name}</span>}
+                </div>
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  {cancelled ? 'ยกเลิกโดย' : 'ปิดโดย'} <b className="text-on-surface">{e?.by ?? '—'}</b>
+                  {e?.at && <> · {fmt(e.at)}</>}
+                  {!cancelled && t.ownerId?.displayName && <> · ผู้รับผิดชอบ {t.ownerId.displayName}</>}
+                </p>
+                {e?.text && (
+                  <p className={cn('mt-1 text-sm rounded-lg px-2.5 py-1.5 break-words whitespace-pre-wrap',
+                    cancelled ? 'bg-amber-500/10 text-amber-900 dark:text-amber-200' : 'bg-surface-container text-on-surface')}>
+                    <span className="font-semibold">{cancelled ? 'เหตุผล: ' : 'ผล: '}</span>{e.text}
+                  </p>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {tasks.length >= 300 && <p className="text-center text-xs text-on-surface-variant py-2">แสดง 300 งานล่าสุด · ใช้ช่องค้นหาเพื่อหางานที่เก่ากว่า</p>}
     </div>
   );
 }

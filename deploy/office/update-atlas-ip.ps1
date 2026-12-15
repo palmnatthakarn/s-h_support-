@@ -34,7 +34,13 @@ try {
     if (-not $cfg[$k]) { throw "$k is empty in $envFile" }
   }
 
-  $ip = (Invoke-RestMethod -Uri 'https://api.ipify.org' -TimeoutSec 15).ToString().Trim()
+  # Right after logon the network may not be up yet (2026-12-14: DNS failed at 08:21 and the
+  # backend could not reach Atlas until the next 15-minute run) -> retry for about a minute.
+  $ip = $null
+  for ($try = 1; -not $ip; $try++) {
+    try { $ip = (Invoke-RestMethod -Uri 'https://api.ipify.org' -TimeoutSec 15).ToString().Trim() }
+    catch { if ($try -ge 6) { throw }; Start-Sleep -Seconds 10 }
+  }
   if ($ip -notmatch '^\d{1,3}(\.\d{1,3}){3}$') { throw "unexpected public IP answer: $ip" }
 
   $last = if (Test-Path $stateFile) { (Get-Content $stateFile -Raw).Trim() } else { '' }

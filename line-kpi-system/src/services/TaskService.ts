@@ -12,7 +12,7 @@ import { Message } from '../models/Message';
 import { Task, type ITask } from '../models/Task';
 import { TaskEvent, type TaskEventKind } from '../models/TaskEvent';
 import {
-  ACTIVE_STATUSES, OPEN_STATUSES, PRIORITIES, TASK_STATUSES, canTransition, isDepartment, needsReason,
+  ACTIVE_STATUSES, OPEN_STATUSES, PRIORITIES, TASK_STATUSES, canTransition, isActiveDepartment, isDepartment, needsReason,
   type Department, type Priority, type TaskRole, type TaskStatus,
 } from '../types/tasks';
 import type { JwtPayload } from '../types/auth';
@@ -88,17 +88,25 @@ async function load(id: string): Promise<ITask> {
 
 export interface ListFilter {
   department?: string;
-  scope?: string; // 'open' (default: open + closed in the last 7 days) | 'all'
+  /** 'open' (default: open + closed in the last 7 days) | 'all' | 'done' (closed + cancelled, newest first) */
+  scope?: string;
+  /** with scope 'done': 'CLOSED' or 'CANCELLED' only */
+  ended?: string;
   mine?: boolean;
   q?: string;
 }
+
+const DONE_STATUSES = ['CLOSED', 'CANCELLED'];
 
 export async function listTasks(a: Actor, f: ListFilter = {}) {
   const and: Record<string, unknown>[] = [];
   if (!isAdmin(a)) and.push({ $or: [{ department: { $in: a.departments } }, { ownerId: new Types.ObjectId(a.id) }] });
   if (f.department && isDepartment(f.department)) and.push({ department: f.department });
   if (f.mine) and.push({ ownerId: new Types.ObjectId(a.id) });
-  if (f.scope !== 'all') {
+  const done = f.scope === 'done';
+  if (done) {
+    and.push({ status: f.ended && DONE_STATUSES.includes(f.ended) ? f.ended : { $in: DONE_STATUSES } });
+  } else if (f.scope !== 'all') {
     and.push({ $or: [{ status: { $in: OPEN_STATUSES } }, { status: 'CLOSED', closedAt: { $gt: new Date(Date.now() - 7 * 86400_000) } }] });
   }
   const q = text(f.q, 100);
@@ -107,11 +115,25 @@ export async function listTasks(a: Actor, f: ListFilter = {}) {
     const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     and.push({ $or: [{ title: rx }, { description: rx }, ...(Number.isInteger(no) && no > 0 ? [{ no }] : [])] });
   }
-  return Task.find(and.length ? { $and: and } : {})
-    .sort({ firstCustomerAt: 1 })
-    .limit(500)
-    .populate(TASK_POPULATE)
-    .lean();
+  const filter = and.length ? { $and: and } : {};
+  if (!done) {
+    return Task.find(filter).sort({ firstCustomerAt: 1 }).limit(500).populate(TASK_POPULATE).lean();
+  }
+  const tasks = await Task.find(filter).sort({ updatedAt: -1 }).limit(300).populate(TASK_POPULATE).lean();
+  // how each one ended: the latest close/cancel event (who, when, why)
+  const ends = await TaskEvent.aggregate<{ _id: Types.ObjectId; kind: string; at: Date; actorName: string; data: Record<string, unknown> }>([
+    { $match: { taskId: { $in: tasks.map((t) => t._id) }, kind: { $in: ['close', 'cancel'] } } },
+    { $sort: { at: -1 } },
+    { $group: { _id: '$taskId', kind: { $first: '$kind' }, at: { $first: '$at' }, actorName: { $first: '$actorName' }, data: { $first: '$data' } } },
+  ]);
+  const byTask = new Map(ends.map((e) => [String(e._id), e]));
+  return tasks.map((t) => {
+    const e = byTask.get(String(t._id));
+    return {
+      ...t,
+      ended: e ? { kind: e.kind, at: e.at, by: e.actorName, text: String(e.data?.reason ?? e.data?.note ?? '') } : null,
+    };
+  });
 }
 
 export async function getTask(a: Actor, id: string) {
@@ -178,7 +200,7 @@ export interface TaskOrigin { source: 'sheet'; sourceRef: string }
 export async function createTask(a: Actor, input: CreateInput, now = new Date(), origin?: TaskOrigin) {
   if (a.role === 'viewer') throw new HttpError(403, 'ผู้ดูอย่างเดียวสร้างงานไม่ได้');
   const dept = input.department;
-  if (!isDepartment(dept)) throw new HttpError(400, 'เลือกฝ่าย');
+  if (!isActiveDepartment(dept)) throw new HttpError(400, 'เลือกฝ่าย (ฝ่ายนี้ไม่มีหรือปิดใช้งานแล้ว)');
   if (!canWork(a, dept)) throw new HttpError(403, 'สร้างงานได้เฉพาะฝ่ายของตัวเอง');
   const title = text(input.title, 200);
   if (!title) throw new HttpError(400, 'ใส่หัวข้องาน');
@@ -302,7 +324,7 @@ export async function transferTask(a: Actor, id: string, department: unknown, re
   const t = await load(id);
   const allowed = isOwnerOrHead(a, t) || (t.status === 'NEW' && canWork(a, t.department));
   if (!allowed) throw new HttpError(403, 'ส่งต่อได้เฉพาะผู้รับผิดชอบ หัวหน้าฝ่าย หรือคนในฝ่ายตอนงานยังไม่มีคนรับ');
-  if (!isDepartment(department) || department === t.department) throw new HttpError(400, 'เลือกฝ่ายปลายทาง');
+  if (!isActiveDepartment(department) || department === t.department) throw new HttpError(400, 'เลือกฝ่ายปลายทาง (ฝ่ายที่เปิดใช้งาน)');
   if (!ACTIVE_STATUSES.includes(t.status)) throw new HttpError(400, 'งานนี้ส่งต่อไม่ได้แล้ว');
   const why = text(reason, 500);
   if (!why) throw new HttpError(400, 'ระบุเหตุผลที่ส่งต่อ');

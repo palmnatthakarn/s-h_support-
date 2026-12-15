@@ -14,6 +14,7 @@ import { startSheetAlertLoop } from './services/SheetIntakeService';
 import { config } from './config';
 import { seedSuperAdmin } from './models/AdminUser';
 import { seedDepartments } from './models/Department';
+import { startDepartmentRegistry } from './services/Departments';
 import { seedIssueCategoryMaster, seedTaskCategories } from './models/IssueCategoryMaster';
 
 const app = express();
@@ -83,6 +84,7 @@ async function bootstrap(): Promise<void> {
   // Task board: departments with default SLA and IT-01…CS-06 categories (only adds what is missing)
   await seedIssueCategoryMaster();
   await seedDepartments();
+  await startDepartmentRegistry();
   await seedTaskCategories();
 
   // Warm up all caches before accepting traffic
@@ -96,8 +98,10 @@ async function bootstrap(): Promise<void> {
   startTriageLoop();
   startSheetAlertLoop();
 
-  app.listen(config.port, () => {
-    console.log(`[App] LINE KPI System running on port ${config.port}`);
+  // HOST=127.0.0.1 on a shared server: only the tunnel on this machine can reach it (default: all interfaces)
+  const host = process.env.HOST || '0.0.0.0';
+  app.listen(config.port, host, () => {
+    console.log(`[App] LINE KPI System running on ${host}:${config.port}`);
     console.log(`[App] Webhook base: POST /webhook/:channelId`);
     console.log(`[App] API base:     /api/v1  (X-API-Key required)`);
   });

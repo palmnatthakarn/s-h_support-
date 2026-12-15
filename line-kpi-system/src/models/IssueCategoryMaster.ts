@@ -1,5 +1,5 @@
 import { Schema, model, Document } from 'mongoose';
-import { DEPARTMENTS, TASK_CATEGORIES, type Department } from '../types/tasks';
+import { TASK_CATEGORIES, type Department } from '../types/tasks';
 
 export interface IIssueCategoryMaster extends Document {
   name: string;
@@ -19,7 +19,7 @@ const issueCategoryMasterSchema = new Schema<IIssueCategoryMaster>(
     description: { type: String },
     keywords: [{ type: String }],
     isActive: { type: Boolean, default: true },
-    department: { type: String, enum: DEPARTMENTS },
+    department: { type: String },
     code: { type: String, trim: true },
   },
   { timestamps: true }

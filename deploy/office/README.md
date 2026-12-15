@@ -89,7 +89,7 @@ Register-ScheduledTask -TaskName 'SMLLineCRM Atlas IP update' -Action $a -Trigge
 
 ## สำรองข้อมูลทุกคืน (task 045)
 
-pm2 รัน `backup.cjs` (แอปชื่อ `backup`) ตอนสั่ง start และทุกคืน **02:00** — เสร็จแล้วสถานะเป็น `stopped` เป็นเรื่องปกติ
+pm2 รัน `backup.cjs --daily 02:00` (แอปชื่อ `backup`) ค้างไว้ สถานะ `online` — สำรองทุกคืน **02:00** และตอนเริ่มถ้าชุดล่าสุดเก่ากว่า 20 ชม. (เช่นเครื่องปิดตอนตี 2)
 
 - ที่เก็บ: `D:\sah-crm-backups\<YYYY-MM-DD_HHmmss>\` (ทุก collection เป็น `.jsonl.gz` + index + `manifest.json`) — เก็บ 30 ชุดล่าสุด
 - ผลครั้งล่าสุด: `D:\sah-crm-backups\last-backup.json` (`"ok": true/false`) หรือ `npx pm2 logs backup --lines 20 --nostream`

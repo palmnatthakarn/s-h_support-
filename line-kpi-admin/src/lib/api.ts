@@ -133,12 +133,12 @@ export const employeesApi = {
 export const issueCategoriesApi = {
   list: () =>
     apiFetch<import('@/types/api').IssueCategoryMaster[]>(`${P}/issue-categories`),
-  create: (body: { name: string; description?: string; keywords?: string[] }) =>
+  create: (body: { name: string; description?: string; keywords?: string[]; department?: string; code?: string }) =>
     apiFetch<import('@/types/api').IssueCategoryMaster>(`${P}/issue-categories`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  update: (id: string, body: Partial<{ name: string; description: string; keywords: string[]; isActive: boolean }>) =>
+  update: (id: string, body: Partial<{ name: string; description: string; keywords: string[]; isActive: boolean; department: string; code: string }>) =>
     apiFetch<import('@/types/api').IssueCategoryMaster>(`${P}/issue-categories/${id}`, {
       method: 'PUT',
       body: JSON.stringify(body),
@@ -338,9 +338,9 @@ export const tasksApi = {
   meta: () => apiFetch<import('@/lib/tasks').TaskMeta>(`${P}/tasks/meta`),
   /** per-person KPI for a range of days (รายงาน → KPI งานรายคน, `kpi` permission) */
   kpi: (from: string, to: string) => apiFetch<import('@/lib/tasks').TaskKpiReport>(`${P}/reports/kpi${tq({ from, to })}`),
-  list: (f: { department?: string; scope?: 'open' | 'all'; mine?: boolean; q?: string }) =>
+  list: (f: { department?: string; scope?: 'open' | 'all' | 'done'; ended?: string; mine?: boolean; q?: string }) =>
     apiFetch<import('@/lib/tasks').TaskItem[]>(
-      `${P}/tasks${tq({ department: f.department, scope: f.scope, mine: f.mine ? '1' : undefined, q: f.q })}`
+      `${P}/tasks${tq({ department: f.department, scope: f.scope, ended: f.ended, mine: f.mine ? '1' : undefined, q: f.q })}`
     ),
   get: (id: string) => apiFetch<import('@/lib/tasks').TaskDetail>(`${P}/tasks/${id}`),
   create: (body: {
@@ -361,8 +361,14 @@ export const tasksApi = {
   team: () => apiFetch<import('@/lib/tasks').TeamData>(`${P}/tasks/team`),
   saveTeamUser: (userId: string, body: { role?: string; departments?: string[]; employeeId?: string }) =>
     apiFetch<{ ok: boolean }>(`${P}/tasks/team/${userId}`, { method: 'PUT', body: JSON.stringify(body) }),
-  saveDepartment: (code: string, body: { name?: string; acceptMin?: number; responseMin?: number; resolveMin?: number; notifyGroupId?: string }) =>
+  saveDepartment: (code: string, body: {
+    name?: string; acceptMin?: number; responseMin?: number; resolveMin?: number; notifyGroupId?: string;
+    color?: string; aiHint?: string; order?: number; isActive?: boolean;
+  }) =>
     apiFetch<{ ok: boolean }>(`${P}/tasks/departments/${code}`, { method: 'PUT', body: JSON.stringify(body) }),
+  /** add a department (task 050) */
+  createDepartment: (body: { code: string; name: string; acceptMin: number; responseMin: number; resolveMin: number; color: string; aiHint: string }) =>
+    apiFetch<{ ok: boolean; code: string }>(`${P}/tasks/departments`, { method: 'POST', body: JSON.stringify(body) }),
   // AI คัดแยก (task 040)
   triageCount: () => apiFetch<{ count: number }>(`${P}/tasks/triage/count`),
   triageList: () => apiFetch<import('@/lib/tasks').TriageItem[]>(`${P}/tasks/triage`),
@@ -388,4 +394,17 @@ export const tasksApi = {
     apiFetch<{ ok: boolean }>(`${P}/tasks/sheets/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   newSheetToken: (id: string) => apiFetch<{ token: string }>(`${P}/tasks/sheets/${id}/token`, { method: 'POST', body: '{}' }),
   deleteSheet: (id: string) => apiFetch<{ ok: boolean }>(`${P}/tasks/sheets/${id}`, { method: 'DELETE' }),
+};
+
+// ── Days off (task 046) ──
+export interface HolidayInfo {
+  weekdays: number[];
+  dates: { date: string; name: string }[];
+  todayIsHoliday: boolean;
+  todayName: string;
+}
+export const holidaysApi = {
+  get: () => apiFetch<HolidayInfo>(`${P}/holidays`),
+  save: (body: { weekdays: number[]; dates: { date: string; name: string }[] }) =>
+    apiFetch<HolidayInfo>(`${P}/holidays`, { method: 'PUT', body: JSON.stringify(body) }),
 };

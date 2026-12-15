@@ -20,6 +20,7 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/permission-groups': 'permission-groups',
   // ตั้งค่าทีม (บทบาท/ฝ่าย/SLA) ต้องมีสิทธิ์ team-settings — ต้องอยู่ก่อน '/tasks' เพราะเช็กตามลำดับ
   '/tasks/team': 'team-settings',
+  '/tasks/departments': 'team-settings',
   '/tasks': 'tasks',
 };
 

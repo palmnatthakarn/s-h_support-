@@ -176,4 +176,8 @@
   h1, h2, h3, .font-headline {
     font-family: var(--font-headline), 'Manrope', sans-serif;
   }
+  /* a full-screen overlay inside a space-y-* page would inherit its top margin and leave a gap above */
+  .fixed.inset-0 {
+    margin: 0 !important;
+  }
 }

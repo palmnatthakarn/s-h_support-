@@ -51,7 +51,7 @@ function TriageCard({ it, meta, toast, done }: {
   it: TriageItem; meta: TaskMeta; toast: (t: string, e?: boolean) => void; done: (taskId?: string) => void;
 }) {
   const me = meta.me;
-  const myDepts = meta.departments.filter((d) => isHeadOf(me, d.code));
+  const myDepts = meta.departments.filter((d) => d.isActive !== false && isHeadOf(me, d.code));
   const [department, setDepartment] = useState<Department | ''>(it.department && isHeadOf(me, it.department) ? it.department : '');
   const [categoryCode, setCategoryCode] = useState(it.categoryCode);
   const [title, setTitle] = useState(it.title);

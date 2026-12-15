@@ -43,8 +43,8 @@ async function proxy(req: NextRequest, path: string): Promise<NextResponse> {
   }
 
   // Forward JWT as Authorization header: admin routes require it; other routes use it only to
-  // record who acted (API key stays the gate).
-  if (!isAuthPath) {
+  // record who acted (API key stays the gate). auth/me needs it too: it answers "who am I".
+  if (!isAuthPath || path === 'auth/me') {
     const authToken = req.cookies.get('auth-token')?.value;
     if (authToken) {
       headers['Authorization'] = `Bearer ${authToken}`;
