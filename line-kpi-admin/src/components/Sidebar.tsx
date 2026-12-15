@@ -4,44 +4,63 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Users, Bot, UserCheck,
   BarChart2, FileText, MessageSquare, Activity, Settings, Tag,
-  Shield, UserCog, LogOut, ClipboardCheck, KanbanSquare, Settings2, ChevronDown, Trophy, BarChart3, Building2
+  Shield, UserCog, LogOut, ClipboardCheck, KanbanSquare, Settings2, ChevronDown, Trophy, Building2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import type { PermissionKey, UserInfo } from '@/types/api';
 import { authApi } from '@/lib/api';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
-interface NavItem { label: string; href: string; icon: React.ElementType; permission: PermissionKey; children?: NavItem[] }
+interface NavItem { label: string; href: string; icon: React.ElementType; permission: PermissionKey }
+interface NavSection { title?: string; items: NavItem[] }
 
-const navItems: NavItem[] = [
-  { label: 'แดชบอร์ด', href: '/', icon: LayoutDashboard, permission: 'dashboard' },
+/** Everyday pages, always visible. A section with nothing the user may open is left out, heading included. */
+const navSections: NavSection[] = [
+  { items: [{ label: 'แดชบอร์ด', href: '/', icon: LayoutDashboard, permission: 'dashboard' }] },
   {
-    label: 'บอร์ดงาน', href: '/tasks', icon: KanbanSquare, permission: 'tasks',
-    children: [
-      { label: 'บอร์ด', href: '/tasks', icon: KanbanSquare, permission: 'tasks' },
-      { label: 'ตั้งค่าทีม', href: '/tasks/team', icon: Settings2, permission: 'team-settings' },
-      { label: 'ฝ่ายและ SLA', href: '/tasks/departments', icon: Building2, permission: 'team-settings' },
+    title: 'งานประจำวัน',
+    items: [
+      { label: 'บอร์ดงาน', href: '/tasks', icon: KanbanSquare, permission: 'tasks' },
+      { label: 'จอ Monitor', href: '/monitor', icon: Activity, permission: 'monitor' },
+      { label: 'บทสนทนา', href: '/conversations', icon: MessageSquare, permission: 'conversations' },
+      { label: 'ตรวจ Auto-Resolve', href: '/auto-resolve', icon: ClipboardCheck, permission: 'auto-resolve' },
     ],
   },
-  { label: 'จอ Monitor', href: '/monitor', icon: Activity, permission: 'monitor' },
-  { label: 'ตรวจ Auto-Resolve', href: '/auto-resolve', icon: ClipboardCheck, permission: 'auto-resolve' },
-  { label: 'กลุ่มลูกค้า', href: '/groups', icon: Users, permission: 'groups' },
-  { label: 'LINE OA', href: '/oas', icon: Bot, permission: 'oas' },
-  { label: 'พนักงาน', href: '/employees', icon: UserCheck, permission: 'employees' },
   {
-    label: 'รายงาน', href: '#reports', icon: BarChart3, permission: 'summaries', // shown when any entry is allowed
-    children: [
+    title: 'ลูกค้าและทีม',
+    items: [
+      { label: 'กลุ่มลูกค้า', href: '/groups', icon: Users, permission: 'groups' },
+      { label: 'พนักงาน', href: '/employees', icon: UserCheck, permission: 'employees' },
+    ],
+  },
+  {
+    title: 'รายงาน',
+    items: [
       { label: 'สรุปรายวัน', href: '/summaries', icon: FileText, permission: 'summaries' },
       { label: 'KPI งานรายคน', href: '/kpi', icon: Trophy, permission: 'kpi' },
     ],
   },
+];
+
+/** Set-once pages, folded under "ตั้งค่า"; the group opens by itself on any of them. */
+const settingsItems: NavItem[] = [
+  { label: 'ตั้งค่าทีม', href: '/tasks/team', icon: Settings2, permission: 'team-settings' },
+  { label: 'ฝ่ายและ SLA', href: '/tasks/departments', icon: Building2, permission: 'team-settings' },
   { label: 'ประเภทปัญหา', href: '/issue-categories', icon: Tag, permission: 'issue-categories' },
-  { label: 'บทสนทนา', href: '/conversations', icon: MessageSquare, permission: 'conversations' },
-  { label: 'ตั้งค่าระบบ', href: '/settings', icon: Settings, permission: 'settings' },
+  { label: 'LINE OA', href: '/oas', icon: Bot, permission: 'oas' },
   { label: 'ผู้ใช้งาน', href: '/users', icon: UserCog, permission: 'users' },
   { label: 'กลุ่มสิทธิ์', href: '/permission-groups', icon: Shield, permission: 'permission-groups' },
+  { label: 'ตั้งค่าระบบ', href: '/settings', icon: Settings, permission: 'settings' },
 ];
+
+const allHrefs = [...navSections.flatMap((s) => s.items), ...settingsItems].map((i) => i.href);
+/** The one menu entry for a path: the longest match, so /tasks/team lights ตั้งค่าทีม and not บอร์ดงาน. */
+function activeHref(pathname: string): string | undefined {
+  return allHrefs
+    .filter((h) => pathname === h || (h !== '/' && pathname.startsWith(`${h}/`)))
+    .sort((a, b) => b.length - a.length)[0];
+}
 
 function getUserInfo(): UserInfo | null {
   if (typeof document === 'undefined') return null;
@@ -70,23 +89,32 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   }, []);
 
   const allowed = (item: NavItem) => {
-    if (!userInfo) return !item.children && item.permission !== 'team-settings'; // ก่อน hydrate (middleware handles protection)
-    if (userInfo.isSuperAdmin) return true;
-    return userInfo.permissions.includes(item.permission);
+    if (!userInfo) return item.permission !== 'team-settings'; // ก่อน hydrate (middleware handles protection)
+    return userInfo.isSuperAdmin || userInfo.permissions.includes(item.permission);
   };
-  const visibleItems = navItems.filter((item) => (item.children ? item.children.some(allowed) : allowed(item))).map((item) => {
-    const children = item.children?.filter(allowed);
-    // a group with one visible entry is just a link
-    if (children && children.length > 1) return { ...item, children };
-    // one entry left: a real page keeps its own name (บอร์ดงาน); a heading-only group (#…) shows the entry (สรุปรายวัน)
-    if (children?.length === 1) return item.href.startsWith('#') ? { ...children[0], children: undefined } : { ...item, children: undefined };
-    return { ...item, children: undefined };
-  });
-  const isActive = (href: string, exact = false) => (href === '/' || exact ? pathname === href : pathname.startsWith(href));
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const sections = navSections.map((s) => ({ ...s, items: s.items.filter(allowed) })).filter((s) => s.items.length);
+  const settings = settingsItems.filter(allowed);
+
+  const current = activeHref(pathname);
+  const inSettings = settingsItems.some((i) => i.href === current);
+  const [settingsOpen, setSettingsOpen] = useState(inSettings);
+  // the group unfolds on a settings page and folds again on leaving for an everyday page
+  useEffect(() => setSettingsOpen(inSettings), [inSettings]);
+  // it is the last thing in the menu: on a short screen, scroll so its entries are not left below the edge
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (settingsOpen && navRef.current) navRef.current.scrollTop = navRef.current.scrollHeight;
+  }, [settingsOpen, userInfo]);
+
   const linkClass = (active: boolean) => cn(
-    'flex items-center gap-3 px-4 py-3 text-sm transition-all duration-200 ease-in-out group',
-    active ? 'bg-card text-primary font-semibold rounded-l-xl shadow-sm' : 'text-on-surface/70 hover:text-primary hover:bg-card/50 rounded-l-xl'
+    'flex items-center gap-3 px-4 py-2 text-sm transition-all duration-200 ease-in-out group rounded-l-xl',
+    active ? 'bg-card text-primary font-semibold shadow-sm' : 'text-on-surface/70 hover:text-primary hover:bg-card/50'
+  );
+  const navLink = ({ label, href, icon: Icon }: NavItem) => (
+    <Link key={href} href={href} onClick={handleNavClick} className={linkClass(href === current)} aria-current={href === current ? 'page' : undefined}>
+      <Icon className="w-5 h-5 flex-shrink-0 transition-transform group-hover:scale-110" />
+      {label}
+    </Link>
   );
 
   async function handleLogout() {
@@ -116,7 +144,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       )}
     >
       {/* Brand */}
-      <div className="flex items-center gap-3 mb-10 pl-2">
+      <div className="flex items-center gap-3 mb-6 pl-2">
         <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center shadow-lg shadow-primary/20">
           <BarChart2 className="w-5 h-5 text-primary-foreground" />
         </div>
@@ -127,54 +155,24 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 space-y-1 pr-4 overflow-y-auto">
-        {visibleItems.map(({ label, href, icon: Icon, children }) => {
-          if (children) {
-            const inside = children.some((c) => pathname.startsWith(c.href));
-            const open = openGroup === href || (openGroup === null && inside);
-            return (
-              <div key={href}>
-                <button type="button" onClick={() => setOpenGroup(open ? '' : href)} className={cn(linkClass(false), 'w-full', inside && 'text-primary font-semibold')} aria-expanded={open}>
-                  <Icon className="w-5 h-5 flex-shrink-0 transition-transform group-hover:scale-110" />
-                  <span className="flex-1 text-left">{label}</span>
-                  <ChevronDown className={cn('w-4 h-4 transition-transform', open && 'rotate-180')} />
-                </button>
-                {open && (
-                  <div className="ml-6 space-y-1 mt-1">
-                    {children.map((c) => {
-                      const exact = children.some((o) => o.href !== c.href && o.href.startsWith(c.href));
-                      const active = isActive(c.href, exact);
-                      const CIcon = c.icon;
-                      return (
-                        <Link key={c.href} href={c.href} onClick={handleNavClick} className={cn(linkClass(active), 'py-2')}>
-                          <CIcon className="w-4 h-4 flex-shrink-0" />
-                          {c.label}
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          }
-          const active = isActive(href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              onClick={handleNavClick}
-              className={cn(
-                'flex items-center gap-3 px-4 py-3 text-sm transition-all duration-200 ease-in-out group',
-                active
-                  ? 'bg-card text-primary font-semibold rounded-l-xl shadow-sm'
-                  : 'text-on-surface/70 hover:text-primary hover:bg-card/50 rounded-l-xl'
-              )}
-            >
-              <Icon className={cn('w-5 h-5 flex-shrink-0 transition-transform group-hover:scale-110', active && 'text-primary')} />
-              {label}
-            </Link>
-          );
-        })}
+      <nav ref={navRef} className="flex-1 pr-4 pb-2 overflow-y-auto" aria-label="เมนูหลัก">
+        {sections.map((s) => (
+          <div key={s.title ?? 'top'} className="space-y-0.5">
+            {s.title && <p className="px-4 pt-4 pb-1 text-xs text-on-surface-variant">{s.title}</p>}
+            {s.items.map(navLink)}
+          </div>
+        ))}
+        {settings.length > 0 && (
+          <div className="mt-4 pt-2 border-t border-surface-container-high/50">
+            <button type="button" onClick={() => setSettingsOpen((o) => !o)} aria-expanded={settingsOpen}
+              className={cn(linkClass(false), 'w-full', inSettings && 'text-primary font-semibold')}>
+              <Settings className="w-5 h-5 flex-shrink-0 transition-transform group-hover:scale-110" />
+              <span className="flex-1 text-left">ตั้งค่า</span>
+              <ChevronDown className={cn('w-4 h-4 transition-transform', settingsOpen && 'rotate-180')} />
+            </button>
+            {settingsOpen && <div className="ml-4 mt-0.5 space-y-0.5">{settings.map(navLink)}</div>}
+          </div>
+        )}
       </nav>
 
       {/* Footer */}
