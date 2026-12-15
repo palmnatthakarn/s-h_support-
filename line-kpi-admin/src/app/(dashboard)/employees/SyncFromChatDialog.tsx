@@ -61,7 +61,7 @@ export function SyncFromChatDialog({ open, onClose, onSaved }: { open: boolean; 
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="rounded-3xl max-w-3xl">
+      <DialogContent className="rounded-3xl sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="font-headline">ซิงค์พนักงานจากแชท LINE</DialogTitle>
         </DialogHeader>
